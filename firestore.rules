@@ -1,0 +1,416 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Studio Clock
+// ===============================================================
+//
+// All application data is strictly scoped under users/{uid}/...
+// The parent document users/{uid} itself has no defined schema and
+// is denied by the catch-all default-deny rule.
+// Ownership is enforced via the {uid} path segment (request.auth.uid == uid);
+// documents do not store a separate uid field, and extra fields are rejected.
+// Note: Numeric timestamp fields use epoch milliseconds (number) and are
+// bounded to 0..8640000000000000 (valid JS Date range) rather than
+// request.time proximity so offline sync and historical entries continue to work.
+// Note: YYYY-MM-DD regex checks format and month/day bounds (01-12, 01-31)
+// only, not full calendar month-length / leap-year logic (e.g., Feb 31).
+//
+// Subcollection: users/{uid}/shifts/{shiftId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - departmentId: string (required, enum: writers_room | directors_chair | actors_gym | production_hustle)
+//   - objective: string (required, 0..240 chars)
+//   - startedAt: number (required, 0..8640000000000000)
+//   - endedAt: number (required, 0..8640000000000000, >= startedAt)
+//   - durationMs: number (required, 0..8640000000000000)
+//   - dateKey: string (required, YYYY-MM-DD format)
+//   - outcome: string (required, enum: yes | partial | no)
+//   - wrapNote: string (required, 0..500 chars)
+//   - outputMetricId: string | null (optional, 0..128 chars when string)
+//   - outputValue: number | null (optional, -1000000000000..1000000000000 when number)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Subcollection: users/{uid}/weeklyLocks/{weekKey}
+// Document ID: YYYY-MM-DD matching weekKey field
+// Fields:
+//   - weekKey: string (required, immutable on update, YYYY-MM-DD, matches path {weekKey})
+//   - title: string (required, 0..160 chars)
+//   - note: string (optional, 0..500 chars)
+//   - shipped: bool (required)
+//   - shippedAt: number | null (optional, 0..8640000000000000 when number)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Subcollection: users/{uid}/reviews/{reviewId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - weekKey: string (required, YYYY-MM-DD format)
+//   - shipped: string (required, 0..2000 chars)
+//   - stalled: string (required, 0..2000 chars)
+//   - nextFridayLock: string (required, 0..240 chars)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Subcollection: users/{uid}/customMetrics/{metricId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - name: string (required, 1..80 chars)
+//   - unit: string (required, 0..32 chars)
+//   - departmentId: string | null (optional, enum: writers_room | directors_chair | actors_gym | production_hustle)
+//   - value: number (required, -1000000000000..1000000000000)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Singleton document: users/{uid}/activeShift/current
+// Fields:
+//   - id: string (required, 1..128 chars; mutable on update in case overwritten for a new shift)
+//   - departmentId: string (required, enum: writers_room | directors_chair | actors_gym | production_hustle)
+//   - objective: string (required, 0..240 chars)
+//   - startedAt: number (required, 0..8640000000000000)
+//   - accumulatedPausedMs: number (required, 0..8640000000000000)
+//   - pausedAt: number | null (optional, 0..8640000000000000 when number)
+//   - isPaused: bool (required)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Singleton document: users/{uid}/settings/preferences
+// Fields:
+//   - weeklyGoalHours: number (required, > 0 and <= 168)
+//   - departmentTargets: map (required, exact keys: writers_room, directors_chair, actors_gym, production_hustle; each number 0..100)
+//   - hoursCardRange: string (optional, enum: week | 7d | all)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path under users/{userId}
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field hasn't been tampered with on create (if ever present)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure uid field is not modified on update (if ever present)
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required keys exist on a map
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate only allowed keys exist on a map (prevents schema pollution)
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields did not change on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and character length bounds
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    // Validate numeric type and closed range (also rejects NaN and +/-Infinity)
+    function isNumberInRange(val, minVal, maxVal) {
+      return val is number &&
+             val >= minVal &&
+             val <= maxVal;
+    }
+
+    // Validate epoch millisecond timestamp (0..max JS Date ms)
+    function isValidEpochMs(val) {
+      return isNumberInRange(val, 0, 8640000000000000);
+    }
+
+    // Validate YYYY-MM-DD format and month/day bounds (01-12, 01-31)
+    function isValidDateKey(val) {
+      return val is string &&
+             val.size() == 10 &&
+             val.matches("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$");
+    }
+
+    // Validate Studio Clock department enum
+    function isValidDepartmentId(deptId) {
+      return deptId is string &&
+             deptId in ['writers_room', 'directors_chair', 'actors_gym', 'production_hustle'];
+    }
+
+    // Validate optional string field (may be omitted; cannot be null)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate optional nullable string field (may be omitted or null)
+    function isValidOptionalNullableString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidString(data[field], 0, maxLen);
+    }
+
+    // Validate optional nullable number field within bounds (may be omitted or null)
+    function isValidOptionalNullableNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             isNumberInRange(data[field], minVal, maxVal);
+    }
+
+    // Validate optional nullable epoch ms field (may be omitted or null)
+    function isValidOptionalNullableEpochMs(data, field) {
+      return isValidOptionalNullableNumber(data, field, 0, 8640000000000000);
+    }
+
+    // Validate optional nullable departmentId field (may be omitted or null)
+    function isValidOptionalNullableDepartment(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             isValidDepartmentId(data[field]);
+    }
+
+    // Validate optional string enum field (may be omitted; cannot be null)
+    function isValidOptionalEnum(data, field, allowedValues) {
+      return !(field in data) ||
+             (data[field] is string && data[field] in allowedValues);
+    }
+
+    // Validate departmentTargets map (exact 4 department keys, each 0..100)
+    function isValidDepartmentTargets(targets) {
+      let keys = ['writers_room', 'directors_chair', 'actors_gym', 'production_hustle'];
+      return targets is map &&
+             hasRequiredFields(targets, keys) &&
+             hasOnlyAllowedFields(targets, keys) &&
+             isNumberInRange(targets.writers_room, 0, 100) &&
+             isNumberInRange(targets.directors_chair, 0, 100) &&
+             isNumberInRange(targets.actors_gym, 0, 100) &&
+             isNumberInRange(targets.production_hustle, 0, 100);
+    }
+
+    // ===============================================================
+    // Domain Validators (called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidShift(data) {
+      let allowedFields = [
+        'id', 'departmentId', 'objective', 'startedAt', 'endedAt',
+        'durationMs', 'dateKey', 'outcome', 'wrapNote',
+        'outputMetricId', 'outputValue', 'createdAt', 'updatedAt'
+      ];
+      let requiredFields = [
+        'id', 'departmentId', 'objective', 'startedAt', 'endedAt',
+        'durationMs', 'dateKey', 'outcome', 'wrapNote',
+        'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidDepartmentId(data.departmentId) &&
+             isValidString(data.objective, 0, 240) &&
+             isValidEpochMs(data.startedAt) &&
+             isValidEpochMs(data.endedAt) &&
+             data.endedAt >= data.startedAt &&
+             isValidEpochMs(data.durationMs) &&
+             isValidDateKey(data.dateKey) &&
+             data.outcome is string &&
+             data.outcome in ['yes', 'partial', 'no'] &&
+             isValidString(data.wrapNote, 0, 500) &&
+             isValidOptionalNullableString(data, 'outputMetricId', 128) &&
+             isValidOptionalNullableNumber(data, 'outputValue', -1000000000000, 1000000000000) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidWeeklyLock(data, weekKey) {
+      let allowedFields = ['weekKey', 'title', 'note', 'shipped', 'shippedAt', 'updatedAt'];
+      let requiredFields = ['weekKey', 'title', 'shipped', 'updatedAt'];
+      return data is map &&
+             isValidDateKey(weekKey) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidDateKey(data.weekKey) &&
+             data.weekKey == weekKey &&
+             isValidString(data.title, 0, 160) &&
+             isValidOptionalString(data, 'note', 0, 500) &&
+             data.shipped is bool &&
+             isValidOptionalNullableEpochMs(data, 'shippedAt') &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidReview(data) {
+      let allowedFields = [
+        'id', 'weekKey', 'shipped', 'stalled',
+        'nextFridayLock', 'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidDateKey(data.weekKey) &&
+             isValidString(data.shipped, 0, 2000) &&
+             isValidString(data.stalled, 0, 2000) &&
+             isValidString(data.nextFridayLock, 0, 240) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidCustomMetric(data) {
+      let allowedFields = [
+        'id', 'name', 'unit', 'departmentId',
+        'value', 'createdAt', 'updatedAt'
+      ];
+      let requiredFields = [
+        'id', 'name', 'unit', 'value', 'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidString(data.name, 1, 80) &&
+             isValidString(data.unit, 0, 32) &&
+             isValidOptionalNullableDepartment(data, 'departmentId') &&
+             isNumberInRange(data.value, -1000000000000, 1000000000000) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidActiveShift(data) {
+      let allowedFields = [
+        'id', 'departmentId', 'objective', 'startedAt',
+        'accumulatedPausedMs', 'pausedAt', 'isPaused', 'updatedAt'
+      ];
+      let requiredFields = [
+        'id', 'departmentId', 'objective', 'startedAt',
+        'accumulatedPausedMs', 'isPaused', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidDepartmentId(data.departmentId) &&
+             isValidString(data.objective, 0, 240) &&
+             isValidEpochMs(data.startedAt) &&
+             isValidEpochMs(data.accumulatedPausedMs) &&
+             isValidOptionalNullableEpochMs(data, 'pausedAt') &&
+             data.isPaused is bool &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidPreferences(data) {
+      let allowedFields = [
+        'weeklyGoalHours', 'departmentTargets', 'hoursCardRange', 'updatedAt'
+      ];
+      let requiredFields = [
+        'weeklyGoalHours', 'departmentTargets', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             data.weeklyGoalHours is number &&
+             data.weeklyGoalHours > 0 &&
+             data.weeklyGoalHours <= 168 &&
+             isValidDepartmentTargets(data.departmentTargets) &&
+             isValidOptionalEnum(data, 'hoursCardRange', ['week', '7d', 'all']) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    // ===============================================================
+    // User-Scoped Subcollections (no direct access to users/{uid})
+    // ===============================================================
+
+    match /users/{uid} {
+
+      // Completed studio shifts
+      match /shifts/{shiftId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidShift(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidShift(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Weekly Friday lock goals (document ID matches YYYY-MM-DD weekKey)
+      match /weeklyLocks/{weekKey} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidWeeklyLock(request.resource.data, weekKey);
+        allow update: if isOwner(uid) &&
+                         isValidWeeklyLock(request.resource.data, weekKey) &&
+                         areImmutableFieldsUnchanged(['weekKey']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Weekly retrospectives / reviews
+      match /reviews/{reviewId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidReview(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidReview(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // User-defined output metrics
+      match /customMetrics/{metricId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidCustomMetric(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidCustomMetric(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Active running/paused shift singleton
+      match /activeShift/current {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidActiveShift(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidActiveShift(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // User preferences singleton
+      match /settings/preferences {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidPreferences(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidPreferences(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

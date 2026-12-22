@@ -1,0 +1,151 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-oled: #060608;
+    --card-top: #1d1d22;
+    --card-bottom: #141417;
+    --card-border: rgba(255, 255, 255, 0.06);
+    --card-sheen: rgba(255, 255, 255, 0.075);
+    --track: #2c2c30;
+    --muted: #8e8e93;
+  }
+
+  html,
+  body {
+    background-color: var(--bg-oled);
+    color: #ffffff;
+    font-family:
+      'Inter',
+      -apple-system,
+      BlinkMacSystemFont,
+      'SF Pro Display',
+      'Segoe UI',
+      Roboto,
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
+  }
+
+  body {
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  .bento-card {
+    background: linear-gradient(180deg, #1d1d22 0%, #141417 100%);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 26px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.075),
+      0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+
+  .bento-card-interactive {
+    @apply bento-card transition-all duration-150 ease-out;
+  }
+
+  .bento-card-interactive:hover {
+    background: linear-gradient(180deg, #222228 0%, #17171b 100%);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .bento-card-interactive:active {
+    transform: scale(0.985);
+  }
+
+  .bento-add-tile {
+    background: linear-gradient(180deg, #141417 0%, #0f0f12 100%);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 26px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    @apply transition-all duration-150 ease-out;
+  }
+
+  .bento-add-tile:hover {
+    background: linear-gradient(180deg, #1a1a1f 0%, #131317 100%);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .bento-add-tile:active {
+    transform: scale(0.985);
+  }
+
+  .icon-circle-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #202025 0%, #16161a 100%);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    @apply inline-flex items-center justify-center text-white transition-all duration-150 ease-out;
+  }
+
+  .icon-circle-btn:hover {
+    background: linear-gradient(180deg, #28282f 0%, #1c1c21 100%);
+    border-color: rgba(255, 255, 255, 0.12);
+  }
+
+  .icon-circle-btn:active {
+    transform: scale(0.95);
+  }
+
+  .oled-input {
+    @apply w-full rounded-2xl border border-white/[0.08] bg-[#111114] px-4 py-3 text-[15px] text-white placeholder-[#5A5A60] transition-colors focus:border-white/25 focus:outline-none focus:ring-0;
+  }
+
+  .oled-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[14px] font-semibold text-[#060608] transition-all duration-150 hover:bg-white/90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .oled-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/[0.1] bg-[#1C1C20] px-4 py-2.5 text-[14px] font-medium text-white transition-all duration-150 hover:bg-[#25252B] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .oled-btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-medium text-[#8E8E93] transition-colors hover:bg-white/[0.06] hover:text-white;
+  }
+}
+
+.heatmap-dot-active {
+  background-color: #ffffff;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.52);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Subtle dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #060608;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2c2c30;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
