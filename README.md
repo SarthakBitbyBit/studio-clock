@@ -9,7 +9,26 @@ Offline-first, cross-device synced Progressive Web App for a writer-director who
 - **Icons**: Inline Lucide-matched SVG components (`src/icons.rs`) + standalone pure-Rust PNG icon generator (`tools/gen-icons/`, runs automatically via `Trunk.toml` `pre_build` hook).
 - **Offline PWA**: `manifest.webmanifest` + `sw.js` (caches app shell, WASM, JS, CSS, icons, Google Fonts, and Firebase SDK modules with offline navigation fallback).
 - **Cross-Device Sync**: Thin dynamic ES module bridge (`firebase-bridge.js`) loading Firebase v11.2.0 Auth (`signInWithPopup` + `browserLocalPersistence` + `signInWithRedirect` fallback) and Cloud Firestore (`persistentLocalCache` + `persistentMultipleTabManager`). Because SDK imports are dynamic inside `try/catch`, cold offline launches still boot straight into local mode.
-- **Firestore Security**: `firestore.rules` scopes all six paths strictly to `users/{uid}/...` with schema validation and default deny. All Rust structs serialize with exact matching camelCase/snake_case keys.
+- **Firestore Security**: `firestore.rules` scopes all 14 paths strictly to `users/{uid}/...` with schema validation and default deny. All Rust structs serialize with exact matching camelCase/snake_case keys.
+
+## Private Account-Linked Roadmap Pack
+
+Personal 104-week roadmap tasks and Career Hub seed data are **never** compiled into the public Rust/WASM bundle or committed to GitHub. Instead:
+
+1. Generate your local gitignored pack from the legacy TypeScript data files:
+   ```powershell
+   node private/build-pack.mjs
+   ```
+   This writes `private/my-roadmap-pack.json` (gitignored via `private/`).
+2. Deploy the updated Firestore rules so `users/{uid}/careerState/roadmapPack` and the roadmap/hub collections are allowed:
+   ```powershell
+   npx -y firebase-tools@latest deploy --only firestore:rules
+   ```
+3. Push to `main` so GitHub Actions deploys the updated Rust/WASM PWA to GitHub Pages.
+4. Open the live app, sign in with your Google account, go to **Settings → Private Roadmap Pack → Import Pack JSON**, and select `private/my-roadmap-pack.json`.
+   - The pack is stored exclusively at `users/{uid}/careerState/roadmapPack` (`request.auth.uid == uid`).
+   - It syncs offline across all devices signed into your Google ID and clears automatically on Sign Out.
+5. After confirming the import works, remove `src/data/*.ts` from your repo if the repository is public so your personal plan is not exposed in GitHub.
 
 ## Prerequisites
 

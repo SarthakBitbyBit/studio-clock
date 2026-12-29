@@ -9,29 +9,42 @@ pub struct NavShellProps {
     pub on_select_tab: Callback<TabId>,
     pub on_open_settings: Callback<()>,
     pub sync_status: SyncStatus,
+    #[prop_or(0)]
+    pub due_review_count: usize,
 }
 
 fn nav_icon(tab: TabId, size: u32, stroke: f32) -> Html {
     match tab {
         TabId::Dashboard => icons::layout_grid(size, stroke),
+        TabId::Roadmap => icons::compass(size, stroke),
+        TabId::Review => icons::message_square(size, stroke),
+        TabId::Hub => icons::briefcase(size, stroke),
         TabId::Calendar => icons::calendar(size, stroke),
         TabId::Stats => icons::bar_chart_3(size, stroke),
-        TabId::Review => icons::message_square(size, stroke),
     }
 }
 
 fn nav_label(tab: TabId) -> &'static str {
     match tab {
         TabId::Dashboard => "Studio",
+        TabId::Roadmap => "104-Week Plan",
+        TabId::Review => "Reviews",
+        TabId::Hub => "Career Hub",
         TabId::Calendar => "History",
         TabId::Stats => "Stats",
-        TabId::Review => "Sunday Review",
     }
 }
 
 #[function_component(NavShell)]
 pub fn nav_shell(props: &NavShellProps) -> Html {
-    let tabs = [TabId::Dashboard, TabId::Calendar, TabId::Stats, TabId::Review];
+    let tabs = [
+        TabId::Dashboard,
+        TabId::Roadmap,
+        TabId::Review,
+        TabId::Hub,
+        TabId::Calendar,
+        TabId::Stats,
+    ];
 
     let on_logo = {
         let cb = props.on_select_tab.clone();
@@ -71,7 +84,12 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                                 title={label}
                                 {onclick}
                             >
-                                { nav_icon(tab, 22, stroke) }
+                                { nav_icon(tab, 21, stroke) }
+                                {if tab == TabId::Review && props.due_review_count > 0 {
+                                    html! { <span class="nav-due-dot" aria-hidden="true" /> }
+                                } else {
+                                    html! {}
+                                }}
                             </button>
                         }
                     })}
@@ -91,7 +109,7 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                 </div>
             </aside>
 
-            // Mobile fixed bottom navigation bar
+            // Mobile fixed bottom 6-icon navigation bar
             <nav class="mobile-nav" aria-label="Primary navigation">
                 <div class="mobile-nav-inner">
                     {for tabs.iter().map(|&tab| {
@@ -109,7 +127,12 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                                 aria-current={active.then_some("page")}
                                 {onclick}
                             >
-                                { nav_icon(tab, 23, stroke) }
+                                { nav_icon(tab, 21, stroke) }
+                                {if tab == TabId::Review && props.due_review_count > 0 {
+                                    html! { <span class="nav-due-dot mobile" aria-hidden="true" /> }
+                                } else {
+                                    html! {}
+                                }}
                             </button>
                         }
                     })}

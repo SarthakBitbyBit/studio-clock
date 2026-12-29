@@ -6,8 +6,10 @@ use yew::prelude::*;
 
 use crate::components::modal::Modal;
 use crate::icons;
-use crate::storage::parse_backup_json;
-use crate::types::{AuthUser, DepartmentId, DepartmentTargets, StudioBackupPayload, StudioSettings};
+use crate::storage::{parse_backup_json, parse_roadmap_pack_json};
+use crate::types::{
+    AuthUser, DepartmentId, DepartmentTargets, RoadmapPack, StudioBackupPayload, StudioSettings,
+};
 
 #[derive(Properties, PartialEq)]
 pub struct SettingsModalProps {
@@ -16,10 +18,14 @@ pub struct SettingsModalProps {
     pub user: Option<AuthUser>,
     pub firebase_configured: bool,
     pub local_draft_count: usize,
+    pub roadmap_pack: Option<RoadmapPack>,
     pub on_close: Callback<()>,
     pub on_save_goal_targets: Callback<(f64, DepartmentTargets)>,
     pub on_export_backup: Callback<()>,
-    pub on_import_backup: Callback<(StudioBackupPayload, bool)>, // bool = replace_all
+    pub on_import_backup: Callback<(StudioBackupPayload, bool)>,
+    pub on_import_roadmap_pack: Callback<RoadmapPack>,
+    pub on_export_roadmap_pack: Callback<()>,
+    pub on_remove_roadmap_pack: Callback<()>,
     pub on_sign_in: Callback<()>,
     pub on_sign_out: Callback<()>,
     pub on_import_local_to_cloud: Callback<()>,
@@ -28,11 +34,13 @@ pub struct SettingsModalProps {
 #[function_component(SettingsModal)]
 pub fn settings_modal(props: &SettingsModalProps) -> Html {
     let file_input_ref = use_node_ref();
+    let pack_input_ref = use_node_ref();
     let goal_str = use_state(|| format!("{}", props.settings.weekly_goal_hours));
     let targets = use_state(|| props.settings.department_targets);
     let status_msg = use_state(|| None::<String>);
     let error_msg = use_state(|| None::<String>);
     let pending_import = use_state(|| None::<StudioBackupPayload>);
+    let confirm_remove_pack = use_state(|| false);
 
     let settings_snapshot = props.settings.clone();
 
@@ -42,6 +50,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
         let status_msg = status_msg.clone();
         let error_msg = error_msg.clone();
         let pending_import = pending_import.clone();
+        let confirm_remove_pack = confirm_remove_pack.clone();
 
         use_effect_with(props.open, move |open| {
             if *open {
@@ -50,6 +59,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                 status_msg.set(None);
                 error_msg.set(None);
                 pending_import.set(None);
+                confirm_remove_pack.set(false);
             }
             || ()
         });
@@ -89,6 +99,85 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let rounded_goal = (g * 10.0).round() / 10.0;
             on_save.emit((rounded_goal, *targets));
             status_msg.set(Some("Preferences saved.".to_string()));
+        })
+    };
+
+    let on_trigger_pack_import = {
+        let pack_input_ref = pack_input_ref.clone();
+        Callback::from(move |_: MouseEvent| {
+            if let Some(el) = pack_input_ref.cast::<HtmlInputElement>() {
+                el.click();
+            }
+        })
+    };
+
+    let on_pack_file_change = {
+        let on_import_pack = props.on_import_roadmap_pack.clone();
+        let status_msg = status_msg.clone();
+        let error_msg = error_msg.clone();
+        Callback::from(move |e: Event| {
+            let input: HtmlInputElement = e.target_unchecked_into();
+            let Some(files) = input.files() else { return };
+            let Some(file) = files.get(0) else { return };
+            input.set_value("");
+            error_msg.set(None);
+            status_msg.set(None);
+
+            let Ok(reader) = FileReader::new() else {
+                error_msg.set(Some("Could not initialize file reader.".to_string()));
+                return;
+            };
+            let reader_rc = Rc::new(reader);
+            let reader_cb = reader_rc.clone();
+            let on_import_pack = on_import_pack.clone();
+            let status_msg = status_msg.clone();
+            let error_msg = error_msg.clone();
+
+            let onload = Closure::once_into_js(move |_ev: Event| {
+                let text = reader_cb
+                    .result()
+                    .ok()
+                    .and_then(|v| v.as_string())
+                    .unwrap_or_default();
+                match parse_roadmap_pack_json(&text) {
+                    Ok(pack) => {
+                        let wk_count = pack.weeks.len();
+                        on_import_pack.emit(pack);
+                        status_msg.set(Some(format!(
+                            "Imported private roadmap pack ({wk_count} weeks) linked to your account."
+                        )));
+                    }
+                    Err(err) => error_msg.set(Some(err)),
+                }
+            });
+            reader_rc.set_onload(Some(onload.unchecked_ref()));
+            if reader_rc.read_as_text(&file).is_err() {
+                error_msg.set(Some("Failed to read roadmap file.".to_string()));
+            }
+        })
+    };
+
+    let on_export_pack = {
+        let cb = props.on_export_roadmap_pack.clone();
+        let status_msg = status_msg.clone();
+        Callback::from(move |_: MouseEvent| {
+            cb.emit(());
+            status_msg.set(Some("Private roadmap JSON downloaded.".to_string()));
+        })
+    };
+
+    let on_remove_pack = {
+        let confirm = confirm_remove_pack.clone();
+        let cb = props.on_remove_roadmap_pack.clone();
+        let status_msg = status_msg.clone();
+        Callback::from(move |_: MouseEvent| {
+            if !*confirm {
+                confirm.set(true);
+                return;
+            }
+            cb.emit(());
+            confirm.set(false);
+            status_msg.set(Some("Private roadmap pack removed from this account.".to_string()));
         })
     };
 
@@ -213,12 +302,60 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
         <Modal
             open={props.open}
             title="Settings"
-            subtitle={Some(AttrValue::from("Weekly targets, JSON backups, and cross-device sync."))}
+            subtitle={Some(AttrValue::from("Private roadmap pack, targets, backups & sync."))}
             wide={true}
             on_close={props.on_close.clone()}
         >
             <div class="form-stack">
-                <form class="form-stack tight" onsubmit={on_save}>
+                // Private Account-Linked Roadmap Pack
+                <div class="inset-box emphasis">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                        <span class="field-label" style="margin:0;color:#fff;display:inline-flex;align-items:center;gap:6px;">
+                            { icons::lock_icon(13) }
+                            {"Private Roadmap Pack"}
+                        </span>
+                        <span class="muted tabular-nums text-xs">
+                            {match props.roadmap_pack {
+                                Some(ref p) => format!("{} weeks", p.weeks.len()),
+                                None => "Not linked".to_string(),
+                            }}
+                        </span>
+                    </div>
+                    <p class="muted" style="margin:0 0 12px;font-size:12px;line-height:1.45;">
+                        {"Your personal 104-week tasks and Career Hub data are stored exclusively under your Google account in Firestore (never shipped inside the public site)."}
+                    </p>
+                    <div class="btn-group">
+                        <button r#type="button" class="oled-btn-primary compact" onclick={on_trigger_pack_import}>
+                            { icons::upload(14) }
+                            {if props.roadmap_pack.is_some() { "Replace Pack JSON" } else { "Import Pack JSON" }}
+                        </button>
+                        {if props.roadmap_pack.is_some() {
+                            html! {
+                                <>
+                                    <button r#type="button" class="oled-btn-secondary compact" onclick={on_export_pack}>
+                                        { icons::download(14) }
+                                        {"Export"}
+                                    </button>
+                                    <button r#type="button" class="oled-btn-ghost" style="font-size:12px;" onclick={on_remove_pack}>
+                                        { icons::trash(13) }
+                                        {if *confirm_remove_pack { "Confirm remove" } else { "Remove" }}
+                                    </button>
+                                </>
+                            }
+                        } else {
+                            html! {}
+                        }}
+                    </div>
+                    <input
+                        ref={pack_input_ref}
+                        r#type="file"
+                        accept="application/json,.json"
+                        style="display:none;"
+                        onchange={on_pack_file_change}
+                    />
+                </div>
+
+                <form class="form-stack tight section-divider" onsubmit={on_save}>
                     <div>
                         <label class="field-label" r#for="settings-goal">{"Weekly Hour Goal"}</label>
                         <div style="display:flex;align-items:center;gap:10px;">
@@ -287,15 +424,6 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                 }
                             })}
                         </div>
-                        {if !is_balanced {
-                            html! {
-                                <p class="muted" style="margin:6px 0 0;font-size:11.5px;">
-                                    { format!("Tip: Targets work best when they add up to 100% (currently {target_sum}%).") }
-                                </p>
-                            }
-                        } else {
-                            html! {}
-                        }}
                     </div>
 
                     <div style="display:flex;justify-content:flex-end;">
@@ -333,8 +461,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                     {" shifts, "}
                                     <strong class="tabular-nums">{ payload.reviews.len() }</strong>
                                     {" reviews, "}
-                                    <strong class="tabular-nums">{ payload.custom_metrics.len() }</strong>
-                                    {" counters."}
+                                    <strong class="tabular-nums">{ payload.network_contacts.len() }</strong>
+                                    {" contacts."}
                                 </p>
                                 <div class="btn-group" style="margin-top:12px;">
                                     <button r#type="button" class="oled-btn-primary compact" onclick={on_confirm_merge}>
@@ -394,7 +522,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                 <div style="min-width:0;">
                                     <div class="fw-600" style="font-size:14px;">{"Local-only mode"}</div>
                                     <div class="muted" style="font-size:12.5px;">
-                                        {"Sign in with Google to sync across laptop and phone."}
+                                        {"Sign in with Google to access your private roadmap across devices."}
                                     </div>
                                 </div>
                                 <button r#type="button" class="oled-btn-primary compact" style="flex-shrink:0;" onclick={on_sign_in_click}>
@@ -406,11 +534,9 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                     } else {
                         html! {
                             <div class="inset-box muted" style="font-size:12.5px;line-height:1.55;">
-                                {"Running offline in local browser storage. Fill in "}
+                                {"Running offline in local browser storage. Configure "}
                                 <code style="color:#d1d1d6;">{"firebase-config.js"}</code>
-                                {" (see "}
-                                <code style="color:#d1d1d6;">{"firebase-config.example.js"}</code>
-                                {") with your Firebase Web App keys to enable Google Sign-In and cross-device Firestore sync."}
+                                {" to enable Google Sign-In and cross-device Firestore sync."}
                             </div>
                         }
                     }}

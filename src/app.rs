@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use gloo_timers::callback::Interval;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
@@ -20,21 +20,68 @@ use crate::components::wrap_up_modal::{ClockOutPayload, WrapUpModal};
 use crate::date::{get_monday_week_key_from_ms, get_next_week_key, now_ms, to_date_key};
 use crate::firebase::{self, BatchOp, FirebaseCallbacks};
 use crate::icons;
+use crate::roadmap_engine::{
+    find_week_for_task, get_current_roadmap_week, get_default_tier_for_load, get_due_reviews,
+};
 use crate::storage::{
     build_backup_payload, download_json_file, generate_id, load_local_mode_chosen,
-    load_local_snapshot, sanitize_active_shift, sanitize_custom_metric, sanitize_review,
-    sanitize_settings, sanitize_shift, sanitize_weekly_lock, save_active_shift_local,
-    save_local_mode_chosen, save_local_snapshot,
+    load_local_snapshot, load_roadmap_pack_local, parse_roadmap_pack_json, sanitize_active_shift,
+    sanitize_custom_metric, sanitize_daily_check_in, sanitize_finance_entry,
+    sanitize_network_contact, sanitize_opportunity_record, sanitize_review,
+    sanitize_roadmap_pack, sanitize_roadmap_progress, sanitize_settings, sanitize_shift,
+    sanitize_structured_review, sanitize_weekly_lock, save_active_shift_local,
+    save_local_mode_chosen, save_local_snapshot, save_roadmap_pack_local, truncate_chars,
 };
 use crate::types::{
-    ActiveShift, AuthEvent, AuthUser, CustomMetric, DepartmentId, DepartmentTargets,
-    HoursCardRange, Shift, StudioBackupPayload, StudioDataSnapshot, StudioSettings, SyncStatus,
-    TabId, WeeklyLock, WeeklyReview,
+    ActiveShift, AuthEvent, AuthUser, CapacityTier, CareerResourcesDoc, CustomMetric,
+    DailyCheckIn, DepartmentId, DepartmentTargets, FinanceEntry, HoursCardRange, HubSection,
+    NetworkContact, OpportunityRecord, RoadmapPack, RoadmapWeekProgress, Shift, ShiftOutcome,
+    StoredRoadmapPackDoc, StructuredReview, StudioBackupPayload, StudioDataSnapshot,
+    StudioSettings, SyncStatus, TabId, WeekLoadType, WeeklyLock, WeeklyReview,
 };
 use crate::views::calendar::CalendarView;
+use crate::views::career_hub::CareerHubView;
 use crate::views::dashboard::DashboardView;
-use crate::views::review::{ReviewView, SaveReviewPayload};
+use crate::views::review::{ReviewView, SaveReviewPayload, SaveStructuredReviewPayload};
+use crate::views::roadmap::RoadmapView;
 use crate::views::stats::StatsView;
+
+fn default_week_progress(
+    pack: Option<&RoadmapPack>,
+    week_key: &str,
+    ts: i64,
+) -> RoadmapWeekProgress {
+    let selected_tier = pack
+        .and_then(|p| p.weeks.iter().find(|w| w.week_key == week_key))
+        .map(|w| get_default_tier_for_load(w.load))
+        .unwrap_or(CapacityTier::Standard);
+    RoadmapWeekProgress {
+        week_key: week_key.to_string(),
+        selected_tier,
+        load_override: None,
+        completed_task_ids: Vec::new(),
+        skipped_task_ids: Vec::new(),
+        collapsed_to_fallback: false,
+        spend_inr: 0.0,
+        blocker: String::new(),
+        evidence_path: String::new(),
+        gate_outcome: None,
+        updated_at: ts,
+    }
+}
+
+fn count_local_drafts(local: &StudioDataSnapshot) -> usize {
+    local.shifts.len()
+        + local.reviews.len()
+        + local.custom_metrics.len()
+        + local.roadmap_progress.len()
+        + local.daily_check_ins.len()
+        + local.structured_reviews.len()
+        + local.network_contacts.len()
+        + local.finance_entries.len()
+        + local.opportunity_records.len()
+        + usize::from(!local.completed_resource_ids.is_empty())
+}
 
 fn apply_import(
     base: &StudioDataSnapshot,
@@ -90,6 +137,84 @@ fn apply_import(
     let mut custom_metrics: Vec<CustomMetric> = metrics_map.into_values().collect();
     custom_metrics.sort_by(|a, b| a.created_at.cmp(&b.created_at));
 
+    let mut roadmap_progress: BTreeMap<String, RoadmapWeekProgress> = if replace_all {
+        BTreeMap::new()
+    } else {
+        base.roadmap_progress.clone()
+    };
+    for (k, v) in &payload.roadmap_progress {
+        roadmap_progress.insert(k.clone(), v.clone());
+    }
+
+    let mut daily_check_ins: BTreeMap<String, DailyCheckIn> = if replace_all {
+        BTreeMap::new()
+    } else {
+        base.daily_check_ins.clone()
+    };
+    for (k, v) in &payload.daily_check_ins {
+        daily_check_ins.insert(k.clone(), v.clone());
+    }
+
+    let mut sr_map: BTreeMap<String, StructuredReview> = BTreeMap::new();
+    if !replace_all {
+        for r in &base.structured_reviews {
+            sr_map.insert(r.id.clone(), r.clone());
+        }
+    }
+    for r in &payload.structured_reviews {
+        sr_map.insert(r.id.clone(), r.clone());
+    }
+    let mut structured_reviews: Vec<StructuredReview> = sr_map.into_values().collect();
+    structured_reviews.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+
+    let mut contacts_map: BTreeMap<String, NetworkContact> = BTreeMap::new();
+    if !replace_all {
+        for c in &base.network_contacts {
+            contacts_map.insert(c.id.clone(), c.clone());
+        }
+    }
+    for c in &payload.network_contacts {
+        contacts_map.insert(c.id.clone(), c.clone());
+    }
+    let mut network_contacts: Vec<NetworkContact> = contacts_map.into_values().collect();
+    network_contacts.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+
+    let mut finance_map: BTreeMap<String, FinanceEntry> = BTreeMap::new();
+    if !replace_all {
+        for f in &base.finance_entries {
+            finance_map.insert(f.id.clone(), f.clone());
+        }
+    }
+    for f in &payload.finance_entries {
+        finance_map.insert(f.id.clone(), f.clone());
+    }
+    let mut finance_entries: Vec<FinanceEntry> = finance_map.into_values().collect();
+    finance_entries.sort_by(|a, b| {
+        b.date_key
+            .cmp(&a.date_key)
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+
+    let mut opportunity_records: BTreeMap<String, OpportunityRecord> = if replace_all {
+        BTreeMap::new()
+    } else {
+        base.opportunity_records.clone()
+    };
+    for (k, v) in &payload.opportunity_records {
+        opportunity_records.insert(k.clone(), v.clone());
+    }
+
+    let mut res_set: BTreeSet<String> = BTreeSet::new();
+    if !replace_all {
+        for id in &base.completed_resource_ids {
+            res_set.insert(id.clone());
+        }
+    }
+    for id in &payload.completed_resource_ids {
+        res_set.insert(id.clone());
+    }
+    let completed_resource_ids: Vec<String> = res_set.into_iter().take(100).collect();
+
     let settings = if replace_all || payload.settings.updated_at >= base.settings.updated_at {
         payload.settings.clone()
     } else {
@@ -111,6 +236,13 @@ fn apply_import(
         custom_metrics,
         active_shift,
         settings,
+        roadmap_progress,
+        daily_check_ins,
+        structured_reviews,
+        network_contacts,
+        finance_entries,
+        opportunity_records,
+        completed_resource_ids,
     }
 }
 
@@ -142,6 +274,36 @@ fn build_import_ops(
                 ops.push(BatchOp::delete(&["users", uid, "customMetrics", &m.id]));
             }
         }
+        for wk in old.roadmap_progress.keys() {
+            if !merged.roadmap_progress.contains_key(wk) {
+                ops.push(BatchOp::delete(&["users", uid, "roadmapProgress", wk]));
+            }
+        }
+        for dk in old.daily_check_ins.keys() {
+            if !merged.daily_check_ins.contains_key(dk) {
+                ops.push(BatchOp::delete(&["users", uid, "dailyCheckIns", dk]));
+            }
+        }
+        for r in &old.structured_reviews {
+            if !merged.structured_reviews.iter().any(|n| n.id == r.id) {
+                ops.push(BatchOp::delete(&["users", uid, "structuredReviews", &r.id]));
+            }
+        }
+        for c in &old.network_contacts {
+            if !merged.network_contacts.iter().any(|n| n.id == c.id) {
+                ops.push(BatchOp::delete(&["users", uid, "networkContacts", &c.id]));
+            }
+        }
+        for f in &old.finance_entries {
+            if !merged.finance_entries.iter().any(|n| n.id == f.id) {
+                ops.push(BatchOp::delete(&["users", uid, "financeEntries", &f.id]));
+            }
+        }
+        for id in old.opportunity_records.keys() {
+            if !merged.opportunity_records.contains_key(id) {
+                ops.push(BatchOp::delete(&["users", uid, "opportunityRecords", id]));
+            }
+        }
     }
 
     for s in &merged.shifts {
@@ -164,6 +326,45 @@ fn build_import_ops(
             ops.push(op);
         }
     }
+    for wp in merged.roadmap_progress.values() {
+        if let Ok(op) = BatchOp::set(&["users", uid, "roadmapProgress", &wp.week_key], wp) {
+            ops.push(op);
+        }
+    }
+    for ci in merged.daily_check_ins.values() {
+        if let Ok(op) = BatchOp::set(&["users", uid, "dailyCheckIns", &ci.date_key], ci) {
+            ops.push(op);
+        }
+    }
+    for sr in &merged.structured_reviews {
+        if let Ok(op) = BatchOp::set(&["users", uid, "structuredReviews", &sr.id], sr) {
+            ops.push(op);
+        }
+    }
+    for c in &merged.network_contacts {
+        if let Ok(op) = BatchOp::set(&["users", uid, "networkContacts", &c.id], c) {
+            ops.push(op);
+        }
+    }
+    for f in &merged.finance_entries {
+        if let Ok(op) = BatchOp::set(&["users", uid, "financeEntries", &f.id], f) {
+            ops.push(op);
+        }
+    }
+    for opp in merged.opportunity_records.values() {
+        if let Ok(op) = BatchOp::set(&["users", uid, "opportunityRecords", &opp.id], opp) {
+            ops.push(op);
+        }
+    }
+    let res_doc = CareerResourcesDoc {
+        completed_resource_ids: merged.completed_resource_ids.clone(),
+        updated_at: now_ms(),
+    };
+    if replace_all || !merged.completed_resource_ids.is_empty() {
+        if let Ok(op) = BatchOp::set(&["users", uid, "careerState", "resources"], &res_doc) {
+            ops.push(op);
+        }
+    }
     if let Ok(op) = BatchOp::set(&["users", uid, "settings", "preferences"], &merged.settings) {
         ops.push(op);
     }
@@ -177,12 +378,25 @@ fn build_import_ops(
     ops
 }
 
+fn load_initial_roadmap_pack(firebase_configured: bool) -> Option<RoadmapPack> {
+    if !firebase_configured || load_local_mode_chosen() {
+        load_roadmap_pack_local()
+    } else {
+        None
+    }
+}
+
 #[function_component(App)]
 pub fn app() -> Html {
     let firebase_configured = *use_memo((), |_| firebase::is_configured());
 
     let data = use_state(load_local_snapshot);
     let data_ref = use_mut_ref(load_local_snapshot);
+
+    // Only hydrate local roadmap pack cache immediately when offline/local mode is active.
+    // Signed-in accounts load exclusively from users/{uid}/careerState/roadmapPack.
+    let roadmap_pack = use_state(|| load_initial_roadmap_pack(firebase_configured));
+    let roadmap_pack_ref = use_mut_ref(|| load_initial_roadmap_pack(firebase_configured));
 
     let user = use_state(|| None::<AuthUser>);
     let user_ref = use_mut_ref(|| None::<AuthUser>);
@@ -203,6 +417,7 @@ pub fn app() -> Html {
 
     // Navigation & modals
     let active_tab = use_state(|| TabId::Dashboard);
+    let hub_section = use_state(|| HubSection::Projects);
     let calendar_jump_date = use_state(|| None::<String>);
 
     let clock_in_open = use_state(|| false);
@@ -283,6 +498,8 @@ pub fn app() -> Html {
     {
         let data = data.clone();
         let data_ref = data_ref.clone();
+        let roadmap_pack = roadmap_pack.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
         let user = user.clone();
         let user_ref = user_ref.clone();
         let auth_ready = auth_ready.clone();
@@ -299,6 +516,8 @@ pub fn app() -> Html {
                 let d_auth_err = auth_error.clone();
                 let d_draft = local_draft_count.clone();
                 let d_pending_clear = has_pending_writes.clone();
+                let d_auth_pack = roadmap_pack.clone();
+                let dr_auth_pack = roadmap_pack_ref.clone();
 
                 let d_shifts = data.clone();
                 let dr_shifts = data_ref.clone();
@@ -312,6 +531,31 @@ pub fn app() -> Html {
                 let d_metrics = data.clone();
                 let dr_metrics = data_ref.clone();
 
+                let d_rp = data.clone();
+                let dr_rp = data_ref.clone();
+
+                let d_daily = data.clone();
+                let dr_daily = data_ref.clone();
+
+                let d_sr = data.clone();
+                let dr_sr = data_ref.clone();
+
+                let d_contacts = data.clone();
+                let dr_contacts = data_ref.clone();
+
+                let d_finance = data.clone();
+                let dr_finance = data_ref.clone();
+
+                let d_opps = data.clone();
+                let dr_opps = data_ref.clone();
+
+                let d_res = data.clone();
+                let dr_res = data_ref.clone();
+
+                let d_pack = roadmap_pack.clone();
+                let dr_pack = roadmap_pack_ref.clone();
+                let u_pack_ref = user_ref.clone();
+
                 let d_active = data.clone();
                 let dr_active = data_ref.clone();
 
@@ -323,6 +567,16 @@ pub fn app() -> Html {
                 let cbs = FirebaseCallbacks {
                     on_auth: Box::new(move |json| {
                         if let Ok(evt) = serde_json::from_str::<AuthEvent>(&json) {
+                            let prev_uid =
+                                d_auth_user_ref.borrow().as_ref().map(|u| u.uid.clone());
+                            let next_uid = evt.user.as_ref().map(|u| u.uid.clone());
+                            if prev_uid != next_uid && (prev_uid.is_some() || next_uid.is_some()) {
+                                // Clear any cached pack from a prior user session before loading next account.
+                                *dr_auth_pack.borrow_mut() = None;
+                                d_auth_pack.set(None);
+                                save_roadmap_pack_local(None);
+                            }
+
                             *d_auth_user_ref.borrow_mut() = evt.user.clone();
                             let signed_in = evt.user.is_some();
                             d_auth_user.set(evt.user);
@@ -330,10 +584,7 @@ pub fn app() -> Html {
                             if signed_in {
                                 d_auth_err.set(None);
                                 let local = load_local_snapshot();
-                                let count = local.shifts.len()
-                                    + local.reviews.len()
-                                    + local.custom_metrics.len();
-                                d_draft.set(count);
+                                d_draft.set(count_local_drafts(&local));
                             } else {
                                 d_pending_clear.set(false);
                                 d_draft.set(0);
@@ -391,6 +642,121 @@ pub fn app() -> Html {
                             d_metrics.set(next);
                         }
                     }),
+                    on_roadmap_progress: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<RoadmapWeekProgress>>(&json) {
+                            let mut map = BTreeMap::new();
+                            for item in raw.into_iter().filter_map(sanitize_roadmap_progress) {
+                                map.insert(item.week_key.clone(), item);
+                            }
+                            let mut next = dr_rp.borrow().clone();
+                            next.roadmap_progress = map;
+                            *dr_rp.borrow_mut() = next.clone();
+                            d_rp.set(next);
+                        }
+                    }),
+                    on_daily_check_ins: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<DailyCheckIn>>(&json) {
+                            let mut map = BTreeMap::new();
+                            for item in raw.into_iter().filter_map(sanitize_daily_check_in) {
+                                map.insert(item.date_key.clone(), item);
+                            }
+                            let mut next = dr_daily.borrow().clone();
+                            next.daily_check_ins = map;
+                            *dr_daily.borrow_mut() = next.clone();
+                            d_daily.set(next);
+                        }
+                    }),
+                    on_structured_reviews: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<StructuredReview>>(&json) {
+                            let mut list: Vec<StructuredReview> = raw
+                                .into_iter()
+                                .filter_map(sanitize_structured_review)
+                                .collect();
+                            list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+                            let mut next = dr_sr.borrow().clone();
+                            next.structured_reviews = list;
+                            *dr_sr.borrow_mut() = next.clone();
+                            d_sr.set(next);
+                        }
+                    }),
+                    on_network_contacts: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<NetworkContact>>(&json) {
+                            let mut list: Vec<NetworkContact> = raw
+                                .into_iter()
+                                .filter_map(sanitize_network_contact)
+                                .collect();
+                            list.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+                            let mut next = dr_contacts.borrow().clone();
+                            next.network_contacts = list;
+                            *dr_contacts.borrow_mut() = next.clone();
+                            d_contacts.set(next);
+                        }
+                    }),
+                    on_finance_entries: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<FinanceEntry>>(&json) {
+                            let mut list: Vec<FinanceEntry> =
+                                raw.into_iter().filter_map(sanitize_finance_entry).collect();
+                            list.sort_by(|a, b| {
+                                b.date_key
+                                    .cmp(&a.date_key)
+                                    .then_with(|| b.updated_at.cmp(&a.updated_at))
+                            });
+                            let mut next = dr_finance.borrow().clone();
+                            next.finance_entries = list;
+                            *dr_finance.borrow_mut() = next.clone();
+                            d_finance.set(next);
+                        }
+                    }),
+                    on_opportunity_records: Box::new(move |json| {
+                        if let Ok(raw) = serde_json::from_str::<Vec<OpportunityRecord>>(&json) {
+                            let mut map = BTreeMap::new();
+                            for item in raw.into_iter().filter_map(sanitize_opportunity_record) {
+                                map.insert(item.id.clone(), item);
+                            }
+                            let mut next = dr_opps.borrow().clone();
+                            next.opportunity_records = map;
+                            *dr_opps.borrow_mut() = next.clone();
+                            d_opps.set(next);
+                        }
+                    }),
+                    on_career_resources: Box::new(move |json| {
+                        let ids = serde_json::from_str::<Option<CareerResourcesDoc>>(&json)
+                            .ok()
+                            .flatten()
+                            .map(|doc| doc.completed_resource_ids)
+                            .unwrap_or_default();
+                        let mut seen = BTreeSet::new();
+                        let clean: Vec<String> = ids
+                            .into_iter()
+                            .map(|s| truncate_chars(s.trim(), 64))
+                            .filter(|s| !s.is_empty() && seen.insert(s.clone()))
+                            .take(100)
+                            .collect();
+                        let mut next = dr_res.borrow().clone();
+                        next.completed_resource_ids = clean;
+                        *dr_res.borrow_mut() = next.clone();
+                        d_res.set(next);
+                    }),
+                    on_roadmap_pack: Box::new(move |json| {
+                        let current_uid = u_pack_ref.borrow().as_ref().map(|u| u.uid.clone());
+                        let parsed_doc =
+                            serde_json::from_str::<Option<StoredRoadmapPackDoc>>(&json)
+                                .ok()
+                                .flatten();
+                        let next_pack = parsed_doc.and_then(|doc| {
+                            if let Some(ref uid) = current_uid {
+                                if doc.owner_uid != *uid {
+                                    return None;
+                                }
+                            } else {
+                                return None;
+                            }
+                            parse_roadmap_pack_json(&doc.pack_json).ok()
+                        });
+                        save_roadmap_pack_local(next_pack.as_ref());
+                        *dr_pack.borrow_mut() = next_pack.clone();
+                        d_pack.set(next_pack);
+                    }),
                     on_active_shift: Box::new(move |json| {
                         let parsed: Option<ActiveShift> = serde_json::from_str(&json)
                             .ok()
@@ -431,7 +797,7 @@ pub fn app() -> Html {
         });
     }
 
-    // Helper: update React/Yew state + ref + localStorage mirror
+    // Helper: update Yew state + ref + localStorage mirror
     let commit_local = {
         let data = data.clone();
         let data_ref = data_ref.clone();
@@ -478,12 +844,16 @@ pub fn app() -> Html {
     let on_sign_out = {
         let user = user.clone();
         let user_ref = user_ref.clone();
+        let roadmap_pack = roadmap_pack.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
         let local_mode = local_mode.clone();
         let data = data.clone();
         let data_ref = data_ref.clone();
         Callback::from(move |_: ()| {
             let user = user.clone();
             let user_ref = user_ref.clone();
+            let roadmap_pack = roadmap_pack.clone();
+            let roadmap_pack_ref = roadmap_pack_ref.clone();
             let local_mode = local_mode.clone();
             let data = data.clone();
             let data_ref = data_ref.clone();
@@ -491,6 +861,10 @@ pub fn app() -> Html {
                 let _ = firebase::sign_out().await;
                 *user_ref.borrow_mut() = None;
                 user.set(None);
+                // Always clear private roadmap pack from memory & local cache on Sign Out.
+                *roadmap_pack_ref.borrow_mut() = None;
+                roadmap_pack.set(None);
+                save_roadmap_pack_local(None);
                 local_mode.set(true);
                 save_local_mode_chosen(true);
                 let local = load_local_snapshot();
@@ -500,21 +874,98 @@ pub fn app() -> Html {
         })
     };
 
+    // Private Roadmap Pack actions
+    let on_import_roadmap_pack = {
+        let roadmap_pack = roadmap_pack.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        let user_ref = user_ref.clone();
+        Callback::from(move |raw_pack: RoadmapPack| {
+            let mut clean = sanitize_roadmap_pack(raw_pack);
+            let current_user = user_ref.borrow().clone();
+            if let Some(ref u) = current_user {
+                if clean.owner_email.is_empty() && !u.email.is_empty() {
+                    clean.owner_email = truncate_chars(&u.email, 200);
+                }
+            }
+            save_roadmap_pack_local(Some(&clean));
+            *roadmap_pack_ref.borrow_mut() = Some(clean.clone());
+            roadmap_pack.set(Some(clean.clone()));
+
+            if let Some(u) = current_user {
+                if let Ok(pack_json) = serde_json::to_string(&clean) {
+                    let doc = StoredRoadmapPackDoc {
+                        schema_version: 1,
+                        owner_uid: u.uid.clone(),
+                        owner_email: truncate_chars(&u.email, 200),
+                        pack_json,
+                        week_count: clean.weeks.len().min(200) as u32,
+                        updated_at: now_ms(),
+                    };
+                    let uid = u.uid;
+                    spawn_local(async move {
+                        let _ = firebase::set_doc(
+                            &["users", &uid, "careerState", "roadmapPack"],
+                            &doc,
+                        )
+                        .await;
+                    });
+                }
+            }
+        })
+    };
+
+    let on_export_roadmap_pack = {
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        Callback::from(move |_: ()| {
+            if let Some(ref pack) = *roadmap_pack_ref.borrow() {
+                if let Ok(json) = serde_json::to_string_pretty(pack) {
+                    let _ = download_json_file(&json, "studio-clock-roadmap-pack.json");
+                }
+            }
+        })
+    };
+
+    let on_remove_roadmap_pack = {
+        let roadmap_pack = roadmap_pack.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        let user_ref = user_ref.clone();
+        Callback::from(move |_: ()| {
+            save_roadmap_pack_local(None);
+            *roadmap_pack_ref.borrow_mut() = None;
+            roadmap_pack.set(None);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ =
+                        firebase::delete_doc(&["users", &uid, "careerState", "roadmapPack"]).await;
+                });
+            }
+        })
+    };
+
     // Active Shift actions
-    let on_start_shift = {
+    let start_shift_internal = {
         let data_ref = data_ref.clone();
         let user_ref = user_ref.clone();
         let commit_local = commit_local.clone();
-        Callback::from(move |(dept, objective): (DepartmentId, String)| {
+        move |dept: DepartmentId, objective: String, roadmap_task_id: Option<String>| {
             let ts = now_ms();
+            let clean_task_id = roadmap_task_id.and_then(|id| {
+                let t = id.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(truncate_chars(t, 64))
+                }
+            });
             let active = ActiveShift {
                 id: generate_id("shift"),
                 department_id: dept,
-                objective: crate::storage::truncate_chars(objective.trim(), 240),
+                objective: truncate_chars(objective.trim(), 240),
                 started_at: ts,
                 accumulated_paused_ms: 0,
                 paused_at: None,
                 is_paused: false,
+                roadmap_task_id: clean_task_id,
                 updated_at: ts,
             };
             let mut next = data_ref.borrow().clone();
@@ -522,10 +973,34 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "activeShift", "current"], &active).await;
+                    let _ =
+                        firebase::set_doc(&["users", &uid, "activeShift", "current"], &active)
+                            .await;
                 });
             }
+        }
+    };
+
+    let on_start_shift = {
+        let start = start_shift_internal.clone();
+        Callback::from(move |(dept, objective): (DepartmentId, String)| {
+            start(dept, objective, None);
         })
+    };
+
+    let on_start_task_shift = {
+        let start = start_shift_internal.clone();
+        let data_ref = data_ref.clone();
+        let wrap_up_open = wrap_up_open.clone();
+        Callback::from(
+            move |(dept, objective, task_id): (DepartmentId, String, String)| {
+                if data_ref.borrow().active_shift.is_some() {
+                    wrap_up_open.set(true);
+                    return;
+                }
+                start(dept, objective, Some(task_id));
+            },
+        )
     };
 
     let on_toggle_pause = {
@@ -538,10 +1013,7 @@ pub fn app() -> Html {
             };
             let ts = now_ms();
             let updated = if current.is_paused {
-                let paused_span = current
-                    .paused_at
-                    .map(|p| (ts - p).max(0))
-                    .unwrap_or(0);
+                let paused_span = current.paused_at.map(|p| (ts - p).max(0)).unwrap_or(0);
                 ActiveShift {
                     accumulated_paused_ms: current.accumulated_paused_ms + paused_span,
                     paused_at: None,
@@ -562,7 +1034,9 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "activeShift", "current"], &updated).await;
+                    let _ =
+                        firebase::set_doc(&["users", &uid, "activeShift", "current"], &updated)
+                            .await;
                 });
             }
         })
@@ -586,6 +1060,7 @@ pub fn app() -> Html {
 
     let on_complete_shift = {
         let data_ref = data_ref.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
         let user_ref = user_ref.clone();
         let commit_local = commit_local.clone();
         Callback::from(move |payload: ClockOutPayload| {
@@ -602,7 +1077,8 @@ pub fn app() -> Html {
             } else {
                 0
             };
-            let duration_ms = (end_ms - current.started_at - current.accumulated_paused_ms - paused_extra).max(0);
+            let duration_ms =
+                (end_ms - current.started_at - current.accumulated_paused_ms - paused_extra).max(0);
             let shift = Shift {
                 id: current.id,
                 department_id: current.department_id,
@@ -612,9 +1088,10 @@ pub fn app() -> Html {
                 duration_ms,
                 date_key: to_date_key(end_ms),
                 outcome: payload.outcome,
-                wrap_note: crate::storage::truncate_chars(payload.wrap_note.trim(), 500),
+                wrap_note: truncate_chars(payload.wrap_note.trim(), 500),
                 output_metric_id: payload.output_metric_id.clone(),
                 output_value: payload.output_value,
+                roadmap_task_id: current.roadmap_task_id.clone(),
                 created_at: end_ms,
                 updated_at: end_ms,
             };
@@ -626,6 +1103,35 @@ pub fn app() -> Html {
                         m.value = ((m.value + val) * 100.0).round() / 100.0;
                         m.updated_at = end_ms.max(m.created_at);
                         updated_metric = Some(m.clone());
+                    }
+                }
+            }
+
+            let mut updated_week_prog: Option<RoadmapWeekProgress> = None;
+            if shift.outcome == ShiftOutcome::Yes {
+                if let Some(ref tid) = shift.roadmap_task_id {
+                    let pack_guard = roadmap_pack_ref.borrow();
+                    let week_opt = pack_guard
+                        .as_ref()
+                        .and_then(|pack| find_week_for_task(&pack.weeks, tid));
+                    if let Some(week) = week_opt {
+                        let mut prog = next
+                            .roadmap_progress
+                            .get(&week.week_key)
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                default_week_progress(pack_guard.as_ref(), &week.week_key, end_ms)
+                            });
+                        if !prog.completed_task_ids.iter().any(|x| x == tid) {
+                            prog.completed_task_ids.push(tid.clone());
+                        }
+                        prog.skipped_task_ids.retain(|x| x != tid);
+                        prog.updated_at = end_ms;
+                        if let Some(clean) = sanitize_roadmap_progress(prog) {
+                            next.roadmap_progress
+                                .insert(clean.week_key.clone(), clean.clone());
+                            updated_week_prog = Some(clean);
+                        }
                     }
                 }
             }
@@ -647,9 +1153,127 @@ pub fn app() -> Html {
                             ops.push(op);
                         }
                     }
+                    if let Some(ref wp) = updated_week_prog {
+                        if let Ok(op) =
+                            BatchOp::set(&["users", &uid, "roadmapProgress", &wp.week_key], wp)
+                        {
+                            ops.push(op);
+                        }
+                    }
                     let _ = firebase::apply_batch(&ops).await;
                 });
             }
+        })
+    };
+
+    // Roadmap Progress CRUD
+    let update_week_progress = {
+        let data_ref = data_ref.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        move |week_key: &str, mutate: &dyn Fn(&mut RoadmapWeekProgress)| {
+            let ts = now_ms();
+            let mut next = data_ref.borrow().clone();
+            let mut prog = next
+                .roadmap_progress
+                .get(week_key)
+                .cloned()
+                .unwrap_or_else(|| {
+                    let pack_guard = roadmap_pack_ref.borrow();
+                    default_week_progress(pack_guard.as_ref(), week_key, ts)
+                });
+            mutate(&mut prog);
+            prog.updated_at = ts;
+            let Some(clean) = sanitize_roadmap_progress(prog) else {
+                return;
+            };
+            next.roadmap_progress
+                .insert(clean.week_key.clone(), clean.clone());
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "roadmapProgress", &clean.week_key],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        }
+    };
+
+    let on_set_week_tier = {
+        let upd = update_week_progress.clone();
+        Callback::from(move |(week_key, tier): (String, CapacityTier)| {
+            upd(&week_key, &|p| {
+                p.selected_tier = tier;
+                p.collapsed_to_fallback = tier == CapacityTier::Low;
+            });
+        })
+    };
+
+    let on_set_week_load_override = {
+        let upd = update_week_progress.clone();
+        Callback::from(move |(week_key, load_opt): (String, Option<WeekLoadType>)| {
+            upd(&week_key, &|p| {
+                p.load_override = load_opt;
+                if let Some(l) = load_opt {
+                    p.selected_tier = get_default_tier_for_load(l);
+                }
+            });
+        })
+    };
+
+    let on_toggle_roadmap_task = {
+        let upd = update_week_progress.clone();
+        Callback::from(
+            move |(week_key, task_id, explicit_done): (String, String, Option<bool>)| {
+                upd(&week_key, &|p| {
+                    let already_done = p.completed_task_ids.iter().any(|id| id == &task_id);
+                    let next_done = explicit_done.unwrap_or(!already_done);
+                    if next_done {
+                        if !already_done {
+                            p.completed_task_ids.push(task_id.clone());
+                        }
+                        p.skipped_task_ids.retain(|id| id != &task_id);
+                    } else {
+                        p.completed_task_ids.retain(|id| id != &task_id);
+                    }
+                });
+            },
+        )
+    };
+
+    let on_skip_roadmap_task = {
+        let upd = update_week_progress.clone();
+        Callback::from(move |(week_key, task_id): (String, String)| {
+            upd(&week_key, &|p| {
+                if !p.skipped_task_ids.iter().any(|id| id == &task_id) {
+                    p.skipped_task_ids.push(task_id.clone());
+                }
+                p.completed_task_ids.retain(|id| id != &task_id);
+            });
+        })
+    };
+
+    let on_collapse_week_fallback = {
+        let upd = update_week_progress.clone();
+        Callback::from(move |week_key: String| {
+            upd(&week_key, &|p| {
+                p.selected_tier = CapacityTier::Low;
+                p.collapsed_to_fallback = true;
+            });
+        })
+    };
+
+    let on_save_gate_outcome = {
+        let upd = update_week_progress.clone();
+        Callback::from(move |(week_key, outcome, evidence): (String, String, String)| {
+            upd(&week_key, &|p| {
+                p.gate_outcome = Some(outcome.clone());
+                p.evidence_path = truncate_chars(evidence.trim(), 300);
+            });
         })
     };
 
@@ -705,7 +1329,9 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "weeklyLocks", &lock.week_key], &lock).await;
+                    let _ =
+                        firebase::set_doc(&["users", &uid, "weeklyLocks", &lock.week_key], &lock)
+                            .await;
                 });
             }
         })
@@ -713,14 +1339,25 @@ pub fn app() -> Html {
 
     let on_toggle_friday_shipped = {
         let data_ref = data_ref.clone();
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
         let on_save_lock = on_save_lock.clone();
         Callback::from(move |week_key: String| {
             let existing = data_ref.borrow().weekly_locks.get(&week_key).cloned();
             let next_shipped = !existing.as_ref().map(|l| l.shipped).unwrap_or(false);
             let ts = now_ms();
+            let default_title = roadmap_pack_ref
+                .borrow()
+                .as_ref()
+                .and_then(|p| p.weeks.iter().find(|w| w.week_key == week_key))
+                .map(|w| w.deliverable.clone())
+                .unwrap_or_default();
             on_save_lock.emit(WeeklyLock {
                 week_key,
-                title: existing.as_ref().map(|l| l.title.clone()).unwrap_or_default(),
+                title: existing
+                    .as_ref()
+                    .map(|l| l.title.clone())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(default_title),
                 note: existing.as_ref().map(|l| l.note.clone()).unwrap_or_default(),
                 shipped: next_shipped,
                 shipped_at: if next_shipped { Some(ts) } else { None },
@@ -729,7 +1366,7 @@ pub fn app() -> Html {
         })
     };
 
-    // Sunday Reviews
+    // Reviews (Weekly + Daily + Structured)
     let on_save_review = {
         let data_ref = data_ref.clone();
         let user_ref = user_ref.clone();
@@ -740,12 +1377,9 @@ pub fn app() -> Html {
             let review = WeeklyReview {
                 id: payload.id,
                 week_key: payload.week_key.clone(),
-                shipped: crate::storage::truncate_chars(payload.shipped.trim(), 2000),
-                stalled: crate::storage::truncate_chars(payload.stalled.trim(), 2000),
-                next_friday_lock: crate::storage::truncate_chars(
-                    payload.next_friday_lock.trim(),
-                    240,
-                ),
+                shipped: truncate_chars(payload.shipped.trim(), 2000),
+                stalled: truncate_chars(payload.stalled.trim(), 2000),
+                next_friday_lock: truncate_chars(payload.next_friday_lock.trim(), 240),
                 created_at,
                 updated_at: ts.max(created_at),
             };
@@ -756,7 +1390,7 @@ pub fn app() -> Html {
                 let prev = next.weekly_locks.get(&next_wk).cloned();
                 let lock = WeeklyLock {
                     week_key: next_wk.clone(),
-                    title: crate::storage::truncate_chars(&review.next_friday_lock, 160),
+                    title: truncate_chars(&review.next_friday_lock, 160),
                     note: prev.as_ref().map(|l| l.note.clone()).unwrap_or_default(),
                     shipped: prev.as_ref().map(|l| l.shipped).unwrap_or(false),
                     shipped_at: prev.as_ref().and_then(|l| l.shipped_at),
@@ -810,6 +1444,225 @@ pub fn app() -> Html {
         })
     };
 
+    let on_save_daily_check_in = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |raw: DailyCheckIn| {
+            let Some(clean) = sanitize_daily_check_in(raw) else {
+                return;
+            };
+            let mut next = data_ref.borrow().clone();
+            next.daily_check_ins
+                .insert(clean.date_key.clone(), clean.clone());
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "dailyCheckIns", &clean.date_key],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        })
+    };
+
+    let on_save_structured_review = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |payload: SaveStructuredReviewPayload| {
+            let ts = now_ms();
+            let id = format!("{}_{}", payload.kind, payload.period_key);
+            let mut next = data_ref.borrow().clone();
+            let created_at = next
+                .structured_reviews
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| r.created_at)
+                .unwrap_or(ts);
+            let raw = StructuredReview {
+                id,
+                kind: payload.kind,
+                period_key: payload.period_key,
+                title: payload.title,
+                answers: payload.answers,
+                spend_inr: payload.spend_inr,
+                outcome: payload.outcome,
+                created_at,
+                updated_at: ts.max(created_at),
+            };
+            let Some(clean) = sanitize_structured_review(raw) else {
+                return;
+            };
+            next.structured_reviews.retain(|r| r.id != clean.id);
+            next.structured_reviews.push(clean.clone());
+            next.structured_reviews
+                .sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "structuredReviews", &clean.id],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        })
+    };
+
+    // Career Hub CRUD
+    let on_save_contact = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |raw: NetworkContact| {
+            let Some(clean) = sanitize_network_contact(raw) else {
+                return;
+            };
+            let mut next = data_ref.borrow().clone();
+            next.network_contacts.retain(|c| c.id != clean.id);
+            next.network_contacts.push(clean.clone());
+            next.network_contacts
+                .sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "networkContacts", &clean.id],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        })
+    };
+
+    let on_delete_contact = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |contact_id: String| {
+            let mut next = data_ref.borrow().clone();
+            next.network_contacts.retain(|c| c.id != contact_id);
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ =
+                        firebase::delete_doc(&["users", &uid, "networkContacts", &contact_id])
+                            .await;
+                });
+            }
+        })
+    };
+
+    let on_save_finance_entry = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |raw: FinanceEntry| {
+            let Some(clean) = sanitize_finance_entry(raw) else {
+                return;
+            };
+            let mut next = data_ref.borrow().clone();
+            next.finance_entries.retain(|f| f.id != clean.id);
+            next.finance_entries.push(clean.clone());
+            next.finance_entries.sort_by(|a, b| {
+                b.date_key
+                    .cmp(&a.date_key)
+                    .then_with(|| b.updated_at.cmp(&a.updated_at))
+            });
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "financeEntries", &clean.id],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        })
+    };
+
+    let on_delete_finance_entry = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |entry_id: String| {
+            let mut next = data_ref.borrow().clone();
+            next.finance_entries.retain(|f| f.id != entry_id);
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::delete_doc(&["users", &uid, "financeEntries", &entry_id])
+                        .await;
+                });
+            }
+        })
+    };
+
+    let on_save_opportunity_status = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |(opp_id, status, notes): (String, String, String)| {
+            let raw = OpportunityRecord {
+                id: opp_id,
+                status,
+                notes,
+                updated_at: now_ms(),
+            };
+            let Some(clean) = sanitize_opportunity_record(raw) else {
+                return;
+            };
+            let mut next = data_ref.borrow().clone();
+            next.opportunity_records
+                .insert(clean.id.clone(), clean.clone());
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "opportunityRecords", &clean.id],
+                        &clean,
+                    )
+                    .await;
+                });
+            }
+        })
+    };
+
+    let on_toggle_resource = {
+        let data_ref = data_ref.clone();
+        let user_ref = user_ref.clone();
+        let commit_local = commit_local.clone();
+        Callback::from(move |resource_id: String| {
+            let clean_id = truncate_chars(resource_id.trim(), 64);
+            if clean_id.is_empty() {
+                return;
+            }
+            let mut next = data_ref.borrow().clone();
+            if next.completed_resource_ids.iter().any(|x| x == &clean_id) {
+                next.completed_resource_ids.retain(|x| x != &clean_id);
+            } else if next.completed_resource_ids.len() < 100 {
+                next.completed_resource_ids.push(clean_id);
+            }
+            let doc = CareerResourcesDoc {
+                completed_resource_ids: next.completed_resource_ids.clone(),
+                updated_at: now_ms(),
+            };
+            commit_local(next);
+            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
+                spawn_local(async move {
+                    let _ =
+                        firebase::set_doc(&["users", &uid, "careerState", "resources"], &doc).await;
+                });
+            }
+        })
+    };
+
     // Custom Metrics
     let on_save_metric = {
         let data_ref = data_ref.clone();
@@ -839,7 +1692,11 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "customMetrics", &metric.id], &metric).await;
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "customMetrics", &metric.id],
+                        &metric,
+                    )
+                    .await;
                 });
             }
         })
@@ -869,7 +1726,11 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "customMetrics", &updated.id], &updated).await;
+                    let _ = firebase::set_doc(
+                        &["users", &uid, "customMetrics", &updated.id],
+                        &updated,
+                    )
+                    .await;
                 });
             }
         })
@@ -885,7 +1746,8 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::delete_doc(&["users", &uid, "customMetrics", &metric_id]).await;
+                    let _ =
+                        firebase::delete_doc(&["users", &uid, "customMetrics", &metric_id]).await;
                 });
             }
         })
@@ -903,7 +1765,9 @@ pub fn app() -> Html {
             commit_local(next);
             if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
                 spawn_local(async move {
-                    let _ = firebase::set_doc(&["users", &uid, "settings", "preferences"], &clean).await;
+                    let _ =
+                        firebase::set_doc(&["users", &uid, "settings", "preferences"], &clean)
+                            .await;
                 });
             }
         }
@@ -1058,9 +1922,43 @@ pub fn app() -> Html {
     let week_key = get_monday_week_key_from_ms(*current_ms);
     let current_lock = data.weekly_locks.get(&week_key).cloned();
 
+    let roadmap_week = roadmap_pack
+        .as_ref()
+        .and_then(|pack| get_current_roadmap_week(&pack.weeks, *current_ms))
+        .map(|r| r.week);
+    let current_week_prog = roadmap_week
+        .as_ref()
+        .and_then(|w| data.roadmap_progress.get(&w.week_key));
+    let due_reviews = get_due_reviews(
+        roadmap_week.as_ref(),
+        current_week_prog,
+        &data.daily_check_ins,
+        &data.reviews,
+        &data.structured_reviews,
+        *current_ms,
+    );
+    let suggested_lock_title = roadmap_week.as_ref().map(|w| w.deliverable.clone());
+    let suggested_lock_note = roadmap_week.as_ref().map(|w| w.done_when.clone());
+
     let on_select_tab = {
         let active_tab = active_tab.clone();
         Callback::from(move |tab: TabId| active_tab.set(tab))
+    };
+    let on_open_review = {
+        let active_tab = active_tab.clone();
+        Callback::from(move |_: ()| active_tab.set(TabId::Review))
+    };
+    let on_open_roadmap = {
+        let active_tab = active_tab.clone();
+        Callback::from(move |_: ()| active_tab.set(TabId::Roadmap))
+    };
+    let on_open_finance = {
+        let hub_section = hub_section.clone();
+        let active_tab = active_tab.clone();
+        Callback::from(move |_: ()| {
+            hub_section.set(HubSection::Finance);
+            active_tab.set(TabId::Hub);
+        })
     };
     let on_select_heatmap_date = {
         let calendar_jump_date = calendar_jump_date.clone();
@@ -1135,6 +2033,7 @@ pub fn app() -> Html {
                 on_select_tab={on_select_tab}
                 on_open_settings={on_open_settings.clone()}
                 sync_status={sync_status}
+                due_review_count={due_reviews.pending_count}
             />
 
             <main class="app-main">
@@ -1186,16 +2085,65 @@ pub fn app() -> Html {
                     TabId::Dashboard => html! {
                         <DashboardView
                             data={(*data).clone()}
+                            roadmap_pack={(*roadmap_pack).clone()}
                             now_ms={*current_ms}
                             on_start_dept_shift={open_clock_in_dept}
+                            on_start_task_shift={on_start_task_shift.clone()}
+                            on_toggle_roadmap_task={on_toggle_roadmap_task.clone()}
+                            on_skip_roadmap_task={on_skip_roadmap_task}
+                            on_select_week_tier={on_set_week_tier.clone()}
+                            on_collapse_week_fallback={on_collapse_week_fallback}
                             on_edit_dept_target={on_edit_dept_target}
                             on_edit_hours_card={on_edit_hours_card}
                             on_edit_friday_lock={on_edit_friday_lock}
                             on_toggle_friday_shipped={on_toggle_friday_shipped}
                             on_open_settings={on_open_settings.clone()}
+                            on_open_review={on_open_review}
+                            on_open_roadmap={on_open_roadmap}
+                            on_open_finance={on_open_finance}
                             on_add_custom_metric={on_add_custom_metric}
                             on_open_custom_metric={on_open_custom_metric}
                             on_select_heatmap_date={on_select_heatmap_date}
+                        />
+                    },
+                    TabId::Roadmap => html! {
+                        <RoadmapView
+                            roadmap_pack={(*roadmap_pack).clone()}
+                            roadmap_progress={data.roadmap_progress.clone()}
+                            now_ms={*current_ms}
+                            has_active_shift={data.active_shift.is_some()}
+                            on_select_tier={on_set_week_tier}
+                            on_set_load_override={on_set_week_load_override}
+                            on_toggle_task={on_toggle_roadmap_task}
+                            on_start_task_shift={on_start_task_shift}
+                            on_open_settings={on_open_settings.clone()}
+                        />
+                    },
+                    TabId::Review => html! {
+                        <ReviewView
+                            data={(*data).clone()}
+                            roadmap_pack={(*roadmap_pack).clone()}
+                            now_ms={*current_ms}
+                            on_save_review={on_save_review}
+                            on_delete_review={on_delete_review}
+                            on_save_daily_check_in={on_save_daily_check_in}
+                            on_save_structured_review={on_save_structured_review}
+                            on_save_gate_outcome={on_save_gate_outcome}
+                        />
+                    },
+                    TabId::Hub => html! {
+                        <CareerHubView
+                            data={(*data).clone()}
+                            roadmap_pack={(*roadmap_pack).clone()}
+                            now_ms={*current_ms}
+                            initial_section={*hub_section}
+                            on_save_opportunity_status={on_save_opportunity_status}
+                            on_toggle_resource={on_toggle_resource}
+                            on_save_contact={on_save_contact}
+                            on_delete_contact={on_delete_contact}
+                            on_save_finance_entry={on_save_finance_entry}
+                            on_delete_finance_entry={on_delete_finance_entry}
+                            on_open_settings={on_open_settings.clone()}
                         />
                     },
                     TabId::Calendar => html! {
@@ -1213,14 +2161,6 @@ pub fn app() -> Html {
                             data={(*data).clone()}
                             now_ms={*current_ms}
                             on_open_settings={on_open_settings.clone()}
-                        />
-                    },
-                    TabId::Review => html! {
-                        <ReviewView
-                            reviews={data.reviews.clone()}
-                            now_ms={*current_ms}
-                            on_save_review={on_save_review}
-                            on_delete_review={on_delete_review}
                         />
                     },
                 }}
@@ -1254,6 +2194,8 @@ pub fn app() -> Html {
                 open={*friday_lock_open}
                 week_key={week_key}
                 lock={current_lock}
+                suggested_title={suggested_lock_title}
+                suggested_note={suggested_lock_note}
                 on_close={{
                     let s = friday_lock_open.clone();
                     Callback::from(move |_: ()| s.set(false))
@@ -1316,6 +2258,7 @@ pub fn app() -> Html {
                 user={(*user).clone()}
                 firebase_configured={firebase_configured}
                 local_draft_count={*local_draft_count}
+                roadmap_pack={(*roadmap_pack).clone()}
                 on_close={{
                     let s = settings_open.clone();
                     Callback::from(move |_: ()| s.set(false))
@@ -1323,6 +2266,9 @@ pub fn app() -> Html {
                 on_save_goal_targets={on_save_goal_targets}
                 on_export_backup={on_export_backup}
                 on_import_backup={on_import_backup}
+                on_import_roadmap_pack={on_import_roadmap_pack}
+                on_export_roadmap_pack={on_export_roadmap_pack}
+                on_remove_roadmap_pack={on_remove_roadmap_pack}
                 on_sign_in={on_sign_in}
                 on_sign_out={on_sign_out}
                 on_import_local_to_cloud={on_import_local_to_cloud}

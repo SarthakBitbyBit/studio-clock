@@ -92,6 +92,14 @@ pub struct FirebaseCallbacks {
     pub on_weekly_locks: Box<dyn FnMut(String)>,
     pub on_reviews: Box<dyn FnMut(String)>,
     pub on_custom_metrics: Box<dyn FnMut(String)>,
+    pub on_roadmap_progress: Box<dyn FnMut(String)>,
+    pub on_daily_check_ins: Box<dyn FnMut(String)>,
+    pub on_structured_reviews: Box<dyn FnMut(String)>,
+    pub on_network_contacts: Box<dyn FnMut(String)>,
+    pub on_finance_entries: Box<dyn FnMut(String)>,
+    pub on_opportunity_records: Box<dyn FnMut(String)>,
+    pub on_career_resources: Box<dyn FnMut(String)>,
+    pub on_roadmap_pack: Box<dyn FnMut(String)>,
     pub on_active_shift: Box<dyn FnMut(String)>,
     pub on_settings: Box<dyn FnMut(String)>,
     pub on_pending: Box<dyn FnMut(bool)>,
@@ -106,16 +114,32 @@ pub fn connect(cbs: FirebaseCallbacks) -> Result<FirebaseSession, String> {
     let c_locks = Closure::wrap(cbs.on_weekly_locks);
     let c_reviews = Closure::wrap(cbs.on_reviews);
     let c_metrics = Closure::wrap(cbs.on_custom_metrics);
+    let c_roadmap_progress = Closure::wrap(cbs.on_roadmap_progress);
+    let c_daily_check_ins = Closure::wrap(cbs.on_daily_check_ins);
+    let c_structured_reviews = Closure::wrap(cbs.on_structured_reviews);
+    let c_network_contacts = Closure::wrap(cbs.on_network_contacts);
+    let c_finance_entries = Closure::wrap(cbs.on_finance_entries);
+    let c_opportunity_records = Closure::wrap(cbs.on_opportunity_records);
+    let c_career_resources = Closure::wrap(cbs.on_career_resources);
+    let c_roadmap_pack = Closure::wrap(cbs.on_roadmap_pack);
     let c_active = Closure::wrap(cbs.on_active_shift);
     let c_settings = Closure::wrap(cbs.on_settings);
     let c_pending = Closure::wrap(cbs.on_pending);
 
-    let pairs: [(&str, &JsValue); 8] = [
+    let pairs: [(&str, &JsValue); 16] = [
         ("onAuth", c_auth.as_ref()),
         ("onShifts", c_shifts.as_ref()),
         ("onWeeklyLocks", c_locks.as_ref()),
         ("onReviews", c_reviews.as_ref()),
         ("onCustomMetrics", c_metrics.as_ref()),
+        ("onRoadmapProgress", c_roadmap_progress.as_ref()),
+        ("onDailyCheckIns", c_daily_check_ins.as_ref()),
+        ("onStructuredReviews", c_structured_reviews.as_ref()),
+        ("onNetworkContacts", c_network_contacts.as_ref()),
+        ("onFinanceEntries", c_finance_entries.as_ref()),
+        ("onOpportunityRecords", c_opportunity_records.as_ref()),
+        ("onCareerResources", c_career_resources.as_ref()),
+        ("onRoadmapPack", c_roadmap_pack.as_ref()),
         ("onActiveShift", c_active.as_ref()),
         ("onSettings", c_settings.as_ref()),
         ("onPending", c_pending.as_ref()),
@@ -128,7 +152,21 @@ pub fn connect(cbs: FirebaseCallbacks) -> Result<FirebaseSession, String> {
 
     Ok(FirebaseSession {
         _closures: vec![
-            c_auth, c_shifts, c_locks, c_reviews, c_metrics, c_active, c_settings,
+            c_auth,
+            c_shifts,
+            c_locks,
+            c_reviews,
+            c_metrics,
+            c_roadmap_progress,
+            c_daily_check_ins,
+            c_structured_reviews,
+            c_network_contacts,
+            c_finance_entries,
+            c_opportunity_records,
+            c_career_resources,
+            c_roadmap_pack,
+            c_active,
+            c_settings,
         ],
         _pending_closure: c_pending,
     })

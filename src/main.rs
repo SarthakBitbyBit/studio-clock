@@ -4,6 +4,7 @@ mod constants;
 mod date;
 mod firebase;
 mod icons;
+mod roadmap_engine;
 mod stats;
 mod storage;
 mod types;

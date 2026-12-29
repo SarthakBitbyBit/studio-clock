@@ -233,6 +233,7 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                 wrap_note: wrap_note.trim().to_string(),
                 output_metric_id: out_id,
                 output_value: out_val,
+                roadmap_task_id: existing.as_ref().and_then(|s| s.roadmap_task_id.clone()),
                 created_at,
                 updated_at,
             });

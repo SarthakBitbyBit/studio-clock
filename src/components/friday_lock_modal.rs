@@ -11,6 +11,10 @@ pub struct FridayLockModalProps {
     pub open: bool,
     pub week_key: String,
     pub lock: Option<WeeklyLock>,
+    #[prop_or_default]
+    pub suggested_title: Option<String>,
+    #[prop_or_default]
+    pub suggested_note: Option<String>,
     pub on_close: Callback<()>,
     pub on_save: Callback<WeeklyLock>,
 }
@@ -21,6 +25,8 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
     let note = use_state(String::new);
     let shipped = use_state(|| false);
     let lock_snapshot = props.lock.clone();
+    let sug_title = props.suggested_title.clone();
+    let sug_note = props.suggested_note.clone();
 
     {
         let title = title.clone();
@@ -29,18 +35,20 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
         let wk = props.week_key.clone();
         use_effect_with((props.open, wk), move |(open, _)| {
             if *open {
-                title.set(
-                    lock_snapshot
-                        .as_ref()
-                        .map(|l| l.title.clone())
-                        .unwrap_or_default(),
-                );
-                note.set(
-                    lock_snapshot
-                        .as_ref()
-                        .map(|l| l.note.clone())
-                        .unwrap_or_default(),
-                );
+                let t = lock_snapshot
+                    .as_ref()
+                    .map(|l| l.title.clone())
+                    .filter(|s| !s.is_empty())
+                    .or(sug_title)
+                    .unwrap_or_default();
+                let n = lock_snapshot
+                    .as_ref()
+                    .map(|l| l.note.clone())
+                    .filter(|s| !s.is_empty())
+                    .or(sug_note)
+                    .unwrap_or_default();
+                title.set(t);
+                note.set(n);
                 shipped.set(lock_snapshot.as_ref().map(|l| l.shipped).unwrap_or(false));
             }
             || ()

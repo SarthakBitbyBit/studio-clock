@@ -55,15 +55,6 @@ impl DepartmentId {
         }
     }
 
-    pub fn default_target_pct(self) -> f64 {
-        match self {
-            DepartmentId::WritersRoom => 40.0,
-            DepartmentId::DirectorsChair => 30.0,
-            DepartmentId::ActorsGym => 15.0,
-            DepartmentId::ProductionHustle => 15.0,
-        }
-    }
-
     pub fn description(self) -> &'static str {
         match self {
             DepartmentId::WritersRoom => "Pages, outlines, structure, and dialogue passes.",
@@ -83,14 +74,6 @@ pub enum ShiftOutcome {
 }
 
 impl ShiftOutcome {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ShiftOutcome::Yes => "yes",
-            ShiftOutcome::Partial => "partial",
-            ShiftOutcome::No => "no",
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             ShiftOutcome::Yes => "Completed",
@@ -111,20 +94,33 @@ impl ShiftOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabId {
     Dashboard,
+    Roadmap,
+    Review,
+    Hub,
     Calendar,
     Stats,
-    Review,
 }
 
 impl TabId {
     pub fn title(self) -> &'static str {
         match self {
             TabId::Dashboard => "Studio",
+            TabId::Roadmap => "104-Week Plan",
+            TabId::Review => "Reviews",
+            TabId::Hub => "Career Hub",
             TabId::Calendar => "History",
             TabId::Stats => "Stats",
-            TabId::Review => "Review",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubSection {
+    Projects,
+    Opportunities,
+    Learning,
+    Network,
+    Finance,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +177,477 @@ impl SyncStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CapacityTier {
+    Low,
+    Standard,
+    Stretch,
+}
+
+impl Default for CapacityTier {
+    fn default() -> Self {
+        CapacityTier::Standard
+    }
+}
+
+impl CapacityTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            CapacityTier::Low => "low",
+            CapacityTier::Standard => "standard",
+            CapacityTier::Stretch => "stretch",
+        }
+    }
+
+    pub fn short_label(self) -> &'static str {
+        match self {
+            CapacityTier::Low => "Low",
+            CapacityTier::Standard => "Std",
+            CapacityTier::Stretch => "Stretch",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WeekLoadType {
+    Preflight,
+    Term,
+    Exam,
+    Recovery,
+    Shoot,
+    Vacation,
+    Performance,
+}
+
+impl WeekLoadType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WeekLoadType::Preflight => "preflight",
+            WeekLoadType::Term => "term",
+            WeekLoadType::Exam => "exam",
+            WeekLoadType::Recovery => "recovery",
+            WeekLoadType::Shoot => "shoot",
+            WeekLoadType::Vacation => "vacation",
+            WeekLoadType::Performance => "performance",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "preflight" => Some(WeekLoadType::Preflight),
+            "term" => Some(WeekLoadType::Term),
+            "exam" => Some(WeekLoadType::Exam),
+            "recovery" => Some(WeekLoadType::Recovery),
+            "shoot" => Some(WeekLoadType::Shoot),
+            "vacation" => Some(WeekLoadType::Vacation),
+            "performance" => Some(WeekLoadType::Performance),
+            _ => None,
+        }
+    }
+
+    pub fn badge(self) -> &'static str {
+        match self {
+            WeekLoadType::Preflight => "Preflight",
+            WeekLoadType::Term => "Term",
+            WeekLoadType::Exam => "Exam Mode",
+            WeekLoadType::Recovery => "Recovery",
+            WeekLoadType::Shoot => "Shoot Block",
+            WeekLoadType::Vacation => "Vacation",
+            WeekLoadType::Performance => "Show Week",
+        }
+    }
+
+    pub fn option_label(self) -> &'static str {
+        match self {
+            WeekLoadType::Preflight => "Preflight",
+            WeekLoadType::Term => "Term",
+            WeekLoadType::Exam => "Exam / Maintenance",
+            WeekLoadType::Recovery => "Recovery",
+            WeekLoadType::Shoot => "Shoot Block",
+            WeekLoadType::Vacation => "Vacation",
+            WeekLoadType::Performance => "Show Week",
+        }
+    }
+
+    pub const ALL: [WeekLoadType; 7] = [
+        WeekLoadType::Preflight,
+        WeekLoadType::Term,
+        WeekLoadType::Exam,
+        WeekLoadType::Recovery,
+        WeekLoadType::Shoot,
+        WeekLoadType::Vacation,
+        WeekLoadType::Performance,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum ProjectTag {
+    #[serde(rename = "IFP")]
+    Ifp,
+    #[serde(rename = "RASM")]
+    Rasm,
+    #[serde(rename = "FYEO")]
+    Fyeo,
+    #[serde(rename = "PORTFOLIO")]
+    Portfolio,
+    #[serde(rename = "FEATURE")]
+    Feature,
+    #[serde(rename = "OTT")]
+    Ott,
+    #[serde(rename = "CRAFT")]
+    Craft,
+    #[serde(rename = "ADMIN")]
+    Admin,
+}
+
+impl ProjectTag {
+    pub const ALL: [ProjectTag; 8] = [
+        ProjectTag::Ifp,
+        ProjectTag::Rasm,
+        ProjectTag::Fyeo,
+        ProjectTag::Portfolio,
+        ProjectTag::Feature,
+        ProjectTag::Ott,
+        ProjectTag::Craft,
+        ProjectTag::Admin,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProjectTag::Ifp => "IFP",
+            ProjectTag::Rasm => "RASM",
+            ProjectTag::Fyeo => "FYEO",
+            ProjectTag::Portfolio => "PORTFOLIO",
+            ProjectTag::Feature => "FEATURE",
+            ProjectTag::Ott => "OTT",
+            ProjectTag::Craft => "CRAFT",
+            ProjectTag::Admin => "ADMIN",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "IFP" => Some(ProjectTag::Ifp),
+            "RASM" => Some(ProjectTag::Rasm),
+            "FYEO" => Some(ProjectTag::Fyeo),
+            "PORTFOLIO" => Some(ProjectTag::Portfolio),
+            "FEATURE" => Some(ProjectTag::Feature),
+            "OTT" => Some(ProjectTag::Ott),
+            "CRAFT" => Some(ProjectTag::Craft),
+            "ADMIN" => Some(ProjectTag::Admin),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoadmapTaskKind {
+    Core,
+    Learn,
+    Assignment,
+    Networking,
+    Gate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewTriggerKind {
+    Weekly,
+    Monthly,
+    Quarterly,
+    Gate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapTask {
+    pub id: String,
+    pub title: String,
+    pub priority: u8,
+    pub day_offset: u8,
+    pub kind: RoadmapTaskKind,
+    pub department_id: DepartmentId,
+    pub project_tag: ProjectTag,
+    pub estimated_minutes: u32,
+    #[serde(default)]
+    pub resource_url: Option<String>,
+    #[serde(default)]
+    pub done_when: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapGate {
+    pub id: String,
+    pub title: String,
+    pub date: String,
+    pub pass_criteria: String,
+    pub fail_action: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapHours {
+    pub low: f64,
+    pub standard: f64,
+    pub stretch: f64,
+}
+
+impl RoadmapHours {
+    pub fn for_tier(&self, tier: CapacityTier) -> f64 {
+        match tier {
+            CapacityTier::Low => self.low,
+            CapacityTier::Standard => self.standard,
+            CapacityTier::Stretch => self.stretch,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapWeek {
+    pub week_number: u32,
+    pub week_key: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub quarter: String,
+    #[serde(default)]
+    pub quarter_milestone: String,
+    pub load: WeekLoadType,
+    pub objective: String,
+    #[serde(default)]
+    pub tasks: Vec<RoadmapTask>,
+    pub deliverable: String,
+    pub done_when: String,
+    pub fallback: String,
+    pub hours: RoadmapHours,
+    #[serde(default)]
+    pub gate: Option<RoadmapGate>,
+    #[serde(default)]
+    pub networking_target: Option<String>,
+    #[serde(default)]
+    pub reflection_prompt: String,
+    #[serde(default)]
+    pub review_triggers: Vec<ReviewTriggerKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectBrief {
+    pub id: ProjectTag,
+    pub title: String,
+    pub role: String,
+    pub status: String,
+    pub target_milestone: String,
+    pub critical_check: String,
+    #[serde(default)]
+    pub rules: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpportunitySeed {
+    pub id: String,
+    pub name: String,
+    pub fit: String,
+    pub project_tag: ProjectTag,
+    pub status_summary: String,
+    pub deadline_label: String,
+    pub event_window: String,
+    pub cost_label: String,
+    pub url: String,
+    pub rules_summary: String,
+    pub next_action: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LearningResourceSeed {
+    pub id: String,
+    pub category: String,
+    pub title: String,
+    pub language: String,
+    pub cost: String,
+    pub duration: String,
+    #[serde(default)]
+    pub url: Option<String>,
+    pub exercise: String,
+}
+
+/// Private account-linked roadmap pack imported from a separate JSON file and synced
+/// exclusively under `users/{uid}/careerState/roadmapPack`.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapPack {
+    #[serde(default = "default_pack_schema")]
+    pub schema_version: u32,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub owner_email: String,
+    #[serde(default)]
+    pub weeks: Vec<RoadmapWeek>,
+    #[serde(default)]
+    pub projects: Vec<ProjectBrief>,
+    #[serde(default)]
+    pub opportunities: Vec<OpportunitySeed>,
+    #[serde(default)]
+    pub learning_resources: Vec<LearningResourceSeed>,
+    #[serde(default)]
+    pub cold_email_template: String,
+}
+
+fn default_pack_schema() -> u32 {
+    1
+}
+
+/// Firestore document wrapper for `users/{uid}/careerState/roadmapPack`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredRoadmapPackDoc {
+    pub schema_version: u32,
+    pub owner_uid: String,
+    pub owner_email: String,
+    pub pack_json: String,
+    pub week_count: u32,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoadmapWeekProgress {
+    pub week_key: String,
+    #[serde(default)]
+    pub selected_tier: CapacityTier,
+    #[serde(default)]
+    pub load_override: Option<WeekLoadType>,
+    #[serde(default)]
+    pub completed_task_ids: Vec<String>,
+    #[serde(default)]
+    pub skipped_task_ids: Vec<String>,
+    #[serde(default)]
+    pub collapsed_to_fallback: bool,
+    #[serde(default)]
+    pub spend_inr: f64,
+    #[serde(default)]
+    pub blocker: String,
+    #[serde(default)]
+    pub evidence_path: String,
+    #[serde(default)]
+    pub gate_outcome: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyCheckIn {
+    pub date_key: String,
+    #[serde(default)]
+    pub top_target: String,
+    #[serde(default)]
+    pub completed: bool,
+    #[serde(default)]
+    pub reflection_note: String,
+    #[serde(default = "default_energy")]
+    pub energy: String,
+    pub updated_at: i64,
+}
+
+fn default_energy() -> String {
+    "good".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructuredReview {
+    pub id: String,
+    pub kind: String,
+    pub period_key: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub answers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub spend_inr: Option<f64>,
+    #[serde(default)]
+    pub outcome: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NetworkContact {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub how_known: String,
+    #[serde(default)]
+    pub last_contact_date: String,
+    #[serde(default)]
+    pub what_sent: String,
+    #[serde(default = "default_reply_status")]
+    pub reply_status: String,
+    #[serde(default)]
+    pub next_follow_up_date: String,
+    #[serde(default)]
+    pub notes: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+fn default_reply_status() -> String {
+    "waiting".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinanceEntry {
+    pub id: String,
+    pub date_key: String,
+    pub project_tag: ProjectTag,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub amount_inr: f64,
+    #[serde(default = "default_fin_type")]
+    pub r#type: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+fn default_fin_type() -> String {
+    "expense".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpportunityRecord {
+    pub id: String,
+    #[serde(default = "default_opp_status")]
+    pub status: String,
+    #[serde(default)]
+    pub notes: String,
+    pub updated_at: i64,
+}
+
+fn default_opp_status() -> String {
+    "watching".to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CareerResourcesDoc {
+    pub completed_resource_ids: Vec<String>,
+    pub updated_at: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Shift {
@@ -198,6 +665,8 @@ pub struct Shift {
     pub output_metric_id: Option<String>,
     #[serde(default)]
     pub output_value: Option<f64>,
+    #[serde(default)]
+    pub roadmap_task_id: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -215,6 +684,8 @@ pub struct ActiveShift {
     pub paused_at: Option<i64>,
     #[serde(default)]
     pub is_paused: bool,
+    #[serde(default)]
+    pub roadmap_task_id: Option<String>,
     pub updated_at: i64,
 }
 
@@ -353,6 +824,20 @@ pub struct StudioDataSnapshot {
     pub active_shift: Option<ActiveShift>,
     #[serde(default)]
     pub settings: StudioSettings,
+    #[serde(default)]
+    pub roadmap_progress: BTreeMap<String, RoadmapWeekProgress>,
+    #[serde(default)]
+    pub daily_check_ins: BTreeMap<String, DailyCheckIn>,
+    #[serde(default)]
+    pub structured_reviews: Vec<StructuredReview>,
+    #[serde(default)]
+    pub network_contacts: Vec<NetworkContact>,
+    #[serde(default)]
+    pub finance_entries: Vec<FinanceEntry>,
+    #[serde(default)]
+    pub opportunity_records: BTreeMap<String, OpportunityRecord>,
+    #[serde(default)]
+    pub completed_resource_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -367,6 +852,20 @@ pub struct StudioBackupPayload {
     pub custom_metrics: Vec<CustomMetric>,
     pub active_shift: Option<ActiveShift>,
     pub settings: StudioSettings,
+    #[serde(default)]
+    pub roadmap_progress: BTreeMap<String, RoadmapWeekProgress>,
+    #[serde(default)]
+    pub daily_check_ins: BTreeMap<String, DailyCheckIn>,
+    #[serde(default)]
+    pub structured_reviews: Vec<StructuredReview>,
+    #[serde(default)]
+    pub network_contacts: Vec<NetworkContact>,
+    #[serde(default)]
+    pub finance_entries: Vec<FinanceEntry>,
+    #[serde(default)]
+    pub opportunity_records: BTreeMap<String, OpportunityRecord>,
+    #[serde(default)]
+    pub completed_resource_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

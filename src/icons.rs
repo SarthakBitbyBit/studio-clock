@@ -242,3 +242,126 @@ pub fn studio_mark(size: u32) -> Html {
         </svg>
     }
 }
+
+pub fn compass(size: u32, stroke_width: f32) -> Html {
+    let s = size.to_string();
+    let sw = stroke_width.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={sw} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+        </svg>
+    }
+}
+
+pub fn briefcase(size: u32, stroke_width: f32) -> Html {
+    let s = size.to_string();
+    let sw = stroke_width.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={sw} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+            <rect width="20" height="14" x="2" y="6" rx="2" />
+        </svg>
+    }
+}
+
+pub fn alert_triangle(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+            <path d="M12 9v4" />
+            <path d="M12 17h.01" />
+        </svg>
+    }
+}
+
+pub fn arrow_right(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+        </svg>
+    }
+}
+
+pub fn skip_forward(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="5 4 15 12 5 20 5 4" />
+            <line x1="19" x2="19" y1="5" y2="19" />
+        </svg>
+    }
+}
+
+pub fn external_link(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 3h6v6" />
+            <path d="M10 14 21 3" />
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+        </svg>
+    }
+}
+
+pub fn clock_icon(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+        </svg>
+    }
+}
+
+pub fn search(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+        </svg>
+    }
+}
+
+pub fn chevron_down(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+        </svg>
+    }
+}
+
+pub fn chevron_up(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m18 15-6-6-6 6" />
+        </svg>
+    }
+}
+
+#[allow(dead_code)]
+pub fn copy_icon(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+        </svg>
+    }
+}
+
+pub fn lock_icon(size: u32) -> Html {
+    let s = size.to_string();
+    html! {
+        <svg width={s.clone()} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+        </svg>
+    }
+}

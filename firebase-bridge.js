@@ -123,6 +123,7 @@ function subscribeUser(uid) {
   };
 
   const watchCollection = (key, colName, handler) => {
+    if (!handler) return;
     const ref = fsMod.collection(db, "users", uid, colName);
     const unsub = fsMod.onSnapshot(
       ref,
@@ -139,6 +140,7 @@ function subscribeUser(uid) {
   };
 
   const watchSingleton = (key, colName, docId, handler) => {
+    if (!handler) return;
     const ref = fsMod.doc(db, "users", uid, colName, docId);
     const unsub = fsMod.onSnapshot(
       ref,
@@ -156,6 +158,15 @@ function subscribeUser(uid) {
   watchCollection("weeklyLocks", "weeklyLocks", (json) => callbacks.onWeeklyLocks(json));
   watchCollection("reviews", "reviews", (json) => callbacks.onReviews(json));
   watchCollection("customMetrics", "customMetrics", (json) => callbacks.onCustomMetrics(json));
+  watchCollection("roadmapProgress", "roadmapProgress", (json) => callbacks.onRoadmapProgress(json));
+  watchCollection("dailyCheckIns", "dailyCheckIns", (json) => callbacks.onDailyCheckIns(json));
+  watchCollection("structuredReviews", "structuredReviews", (json) => callbacks.onStructuredReviews(json));
+  watchCollection("networkContacts", "networkContacts", (json) => callbacks.onNetworkContacts(json));
+  watchCollection("financeEntries", "financeEntries", (json) => callbacks.onFinanceEntries(json));
+  watchCollection("opportunityRecords", "opportunityRecords", (json) => callbacks.onOpportunityRecords(json));
+
+  watchSingleton("careerResources", "careerState", "resources", (json) => callbacks.onCareerResources(json));
+  watchSingleton("roadmapPack", "careerState", "roadmapPack", (json) => callbacks.onRoadmapPack(json));
   watchSingleton("activeShift", "activeShift", "current", (json) => callbacks.onActiveShift(json));
   watchSingleton("settings", "settings", "preferences", (json) => callbacks.onSettings(json));
 }

@@ -156,6 +156,15 @@ rules_version = '2';
 //   - completedResourceIds: list (required, max 100 items)
 //   - updatedAt: number (required, 0..8640000000000000)
 //
+// Singleton document: users/{uid}/careerState/roadmapPack
+// Fields:
+//   - schemaVersion: number (required, 1..10)
+//   - ownerUid: string (required, immutable on update, 1..128 chars, matches path {uid})
+//   - ownerEmail: string (optional, 0..200 chars, non-null)
+//   - packJson: string (required, 2..900000 chars)
+//   - weekCount: number (required, 0..200)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -591,6 +600,27 @@ service cloud.firestore {
              isValidEpochMs(data.updatedAt);
     }
 
+    function isValidRoadmapPack(data, uid) {
+      let allowedFields = [
+        'schemaVersion', 'ownerUid', 'ownerEmail',
+        'packJson', 'weekCount', 'updatedAt'
+      ];
+      let requiredFields = [
+        'schemaVersion', 'ownerUid', 'packJson',
+        'weekCount', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isNumberInRange(data.schemaVersion, 1, 10) &&
+             isValidString(data.ownerUid, 1, 128) &&
+             data.ownerUid == uid &&
+             isValidOptionalString(data, 'ownerEmail', 0, 200) &&
+             isValidString(data.packJson, 2, 900000) &&
+             isNumberInRange(data.weekCount, 0, 200) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
     // ===============================================================
     // User-Scoped Subcollections (no direct access to users/{uid})
     // ===============================================================
@@ -734,6 +764,17 @@ service cloud.firestore {
                          isValidCareerResources(request.resource.data);
         allow update: if isOwner(uid) &&
                          isValidCareerResources(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Private account-linked roadmap & career hub JSON pack singleton
+      match /careerState/roadmapPack {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidRoadmapPack(request.resource.data, uid);
+        allow update: if isOwner(uid) &&
+                         isValidRoadmapPack(request.resource.data, uid) &&
+                         areImmutableFieldsUnchanged(['ownerUid']);
         allow delete: if isOwner(uid);
       }
     }

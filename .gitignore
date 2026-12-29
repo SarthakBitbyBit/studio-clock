@@ -3,10 +3,13 @@ target
 dist
 tools/gen-icons/target
 
-# Environment / local secrets
+# Environment / local secrets & private personal roadmap files
 .env
 .env.local
 .env.*.local
+private/
+*-roadmap-pack.json
+studio-clock-roadmap*.json
 
 # Legacy Node artifacts (safe to ignore if still present)
 node_modules
