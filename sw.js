@@ -1,4 +1,4 @@
-const CACHE_NAME = "studio-clock-rust-v1";
+const CACHE_NAME = "studio-clock-rust-v2";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -95,18 +95,31 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: Network-first with cached index.html fallback
-  if (req.mode === "navigate") {
+  // Navigation requests & unhashed runtime scripts: Network-first with cache fallback
+  if (
+    req.mode === "navigate" ||
+    url.pathname.endsWith("/firebase-bridge.js") ||
+    url.pathname.endsWith("/firebase-config.js")
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put("./index.html", copy));
+            caches.open(CACHE_NAME).then((c) => {
+              c.put(req, copy.clone());
+              if (req.mode === "navigate") {
+                c.put("./index.html", copy);
+              }
+            });
           }
           return res;
         })
-        .catch(() => caches.match("./index.html")),
+        .catch(() =>
+          req.mode === "navigate"
+            ? caches.match("./index.html")
+            : caches.match(req),
+        ),
     );
     return;
   }
