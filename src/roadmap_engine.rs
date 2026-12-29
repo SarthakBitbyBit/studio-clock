@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::date::{get_monday_week_key, iso_weekday_index, parse_date_key, to_date_key};
+use crate::date::{
+    format_date_key, get_monday_week_key, iso_weekday_index, parse_date_key, to_date_key,
+    MONTH_SHORT,
+};
+use crate::stats::DaySummary;
 use crate::types::{
     CapacityTier, DailyCheckIn, FinanceEntry, ReviewTriggerKind, RoadmapTask, RoadmapWeek,
     RoadmapWeekProgress, StructuredReview, WeekLoadType, WeeklyReview,
@@ -158,7 +162,8 @@ pub fn get_todays_task_queue(
 
     let mut completed_tasks = Vec::new();
     let mut skipped_tasks = Vec::new();
-    let mut active_raw = Vec::new();
+    let mut overdue_raw = Vec::new();
+    let mut today_raw = Vec::new();
     let mut upcoming_raw = Vec::new();
 
     for task in &tier_tasks {
@@ -175,13 +180,13 @@ pub fn get_todays_task_queue(
             .copied()
             .unwrap_or("Week");
         if task.day_offset < today_offset {
-            active_raw.push(QueuedTaskItem {
+            overdue_raw.push(QueuedTaskItem {
                 task: (*task).clone(),
                 bucket: TaskBucket::Backlog,
                 day_label,
             });
         } else if task.day_offset == today_offset {
-            active_raw.push(QueuedTaskItem {
+            today_raw.push(QueuedTaskItem {
                 task: (*task).clone(),
                 bucket: TaskBucket::Today,
                 day_label,
@@ -195,12 +200,14 @@ pub fn get_todays_task_queue(
         }
     }
 
-    active_raw.sort_by(|a, b| {
-        a.task
-            .priority
-            .cmp(&b.task.priority)
-            .then_with(|| a.task.day_offset.cmp(&b.task.day_offset))
+    // Overdue/yesterday tasks always appear BEFORE today's tasks (most recent missed day first).
+    overdue_raw.sort_by(|a, b| {
+        b.task
+            .day_offset
+            .cmp(&a.task.day_offset)
+            .then_with(|| a.task.priority.cmp(&b.task.priority))
     });
+    today_raw.sort_by(|a, b| a.task.priority.cmp(&b.task.priority));
     upcoming_raw.sort_by(|a, b| {
         a.task
             .day_offset
@@ -208,10 +215,9 @@ pub fn get_todays_task_queue(
             .then_with(|| a.task.priority.cmp(&b.task.priority))
     });
 
-    let backlog_count = active_raw
-        .iter()
-        .filter(|i| i.bucket == TaskBucket::Backlog)
-        .count();
+    let backlog_count = overdue_raw.len();
+    let mut active_raw = overdue_raw;
+    active_raw.extend(today_raw);
     let primary_task = active_raw
         .first()
         .cloned()
@@ -322,6 +328,33 @@ pub fn summarize_month_finance(entries: &[FinanceEntry], month_key: &str) -> (f6
         }
     }
     (expense, income)
+}
+
+pub fn summarize_total_income(entries: &[FinanceEntry]) -> f64 {
+    entries
+        .iter()
+        .filter(|e| e.r#type == "income")
+        .map(|e| e.amount_inr.max(0.0))
+        .sum()
+}
+
+pub fn count_month_active_days(
+    daily_map: &BTreeMap<String, DaySummary>,
+    now_ms: i64,
+) -> (&'static str, usize) {
+    let today_key = to_date_key(now_ms);
+    let (cy, cm, _) = parse_date_key(&today_key).unwrap_or((2026, 12, 1));
+    let prefix = format_date_key(cy, cm, 1);
+    let ym_prefix = &prefix[..7];
+    let label = MONTH_SHORT
+        .get(cm.saturating_sub(1) as usize)
+        .copied()
+        .unwrap_or("Dec");
+    let count = daily_map
+        .iter()
+        .filter(|(k, v)| k.starts_with(ym_prefix) && v.count > 0)
+        .count();
+    (label, count)
 }
 
 /// Formats a rupee figure using Indian digit grouping (e.g., 12,500 or 1,00,000).

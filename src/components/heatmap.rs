@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use yew::prelude::*;
 
 use crate::date::{format_duration_short, format_short_date, get_rolling_3_months, to_date_key};
+use crate::roadmap_engine::count_month_active_days;
 use crate::stats::DaySummary;
 
 #[derive(Properties, PartialEq)]
@@ -15,6 +16,8 @@ pub struct HeatmapProps {
 pub fn heatmap(props: &HeatmapProps) -> Html {
     let active_key = use_state(|| None::<String>);
     let today_key = to_date_key(props.now_ms);
+    let (active_month_label, active_days) = count_month_active_days(&props.daily_map, props.now_ms);
+    let day_word = if active_days == 1 { "day" } else { "days" };
     let months = use_memo(today_key.clone(), |key| {
         let approx_ms = crate::date::date_key_to_noon_ms(key);
         get_rolling_3_months(approx_ms)
@@ -163,7 +166,9 @@ pub fn heatmap(props: &HeatmapProps) -> Html {
                 {match readout {
                     Some(pill) => pill,
                     None => html! {
-                        <span class="heatmap-hint">{"Last 3 months · Tap a dot for details"}</span>
+                        <span class="heatmap-hint tabular-nums">
+                            { format!("{active_days} active {day_word} in {active_month_label}") }
+                        </span>
                     },
                 }}
             </div>

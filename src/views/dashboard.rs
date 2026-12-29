@@ -3,27 +3,22 @@ use yew::prelude::*;
 use crate::components::heatmap::Heatmap;
 use crate::components::ring::Ring;
 use crate::components::todays_mission_card::TodaysMissionCard;
-use crate::date::{
-    format_hours_number, format_number_compact, format_relative_time, get_friday_due_label,
-    get_monday_week_key_from_ms, to_date_key,
-};
+use crate::date::{format_hours_number, format_number_compact, format_relative_time};
 use crate::icons;
 use crate::roadmap_engine::{
-    get_current_roadmap_week, get_due_reviews, get_month_key_from_week, get_todays_task_queue,
-    summarize_month_finance,
+    format_inr, get_current_roadmap_week, get_todays_task_queue, summarize_total_income,
 };
 use crate::stats::{
     build_daily_shift_map, compute_department_splits, filter_shifts_by_range,
     get_latest_shift_timestamp, sum_duration_ms, DepartmentSplit, StatsRange,
 };
-use crate::types::{
-    CapacityTier, CustomMetric, DepartmentId, RoadmapPack, StudioDataSnapshot,
-};
+use crate::types::{CapacityTier, CustomMetric, DepartmentId, RoadmapPack, StudioDataSnapshot};
 
 #[derive(Properties, PartialEq)]
 pub struct DashboardViewProps {
     pub data: StudioDataSnapshot,
     pub roadmap_pack: Option<RoadmapPack>,
+    pub funds_goal_inr: f64,
     pub now_ms: i64,
     pub on_start_dept_shift: Callback<DepartmentId>,
     pub on_start_task_shift: Callback<(DepartmentId, String, String)>,
@@ -33,8 +28,7 @@ pub struct DashboardViewProps {
     pub on_collapse_week_fallback: Callback<String>,
     pub on_edit_dept_target: Callback<DepartmentId>,
     pub on_edit_hours_card: Callback<()>,
-    pub on_edit_friday_lock: Callback<()>,
-    pub on_toggle_friday_shipped: Callback<String>,
+    pub on_edit_funds: Callback<()>,
     pub on_open_settings: Callback<()>,
     pub on_open_review: Callback<()>,
     pub on_open_roadmap: Callback<()>,
@@ -42,6 +36,23 @@ pub struct DashboardViewProps {
     pub on_add_custom_metric: Callback<()>,
     pub on_open_custom_metric: Callback<CustomMetric>,
     pub on_select_heatmap_date: Callback<String>,
+}
+
+fn format_funds_ring_label(amount: f64) -> String {
+    let n = amount.round().max(0.0);
+    if n < 1_000.0 {
+        format!("₹{}", n as i64)
+    } else if n < 100_000.0 {
+        let k = n / 1_000.0;
+        if (k - k.round()).abs() < 0.05 {
+            format!("₹{}k", k.round() as i64)
+        } else {
+            format!("₹{k:.1}k")
+        }
+    } else {
+        let l = n / 100_000.0;
+        format!("₹{l:.1}L")
+    }
 }
 
 fn render_dept_card(
@@ -99,8 +110,6 @@ fn render_dept_card(
 pub fn dashboard_view(props: &DashboardViewProps) -> Html {
     let data = &props.data;
     let now_ms = props.now_ms;
-    let week_key = get_monday_week_key_from_ms(now_ms);
-    let current_lock = data.weekly_locks.get(&week_key);
 
     let roadmap_resolution = props
         .roadmap_pack
@@ -120,33 +129,18 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
     let week_ms = sum_duration_ms(&week_shifts);
     let last_7_ms = sum_duration_ms(&last_7_shifts);
 
-    let (mission_html, effective_goal_hours, goal_title, suggested_deliverable) =
+    let (mission_html, effective_goal_hours, goal_title, week_task_counts) =
         match roadmap_resolution {
             Some(res) => {
                 let wk_prog = data.roadmap_progress.get(&res.week.week_key).cloned();
                 let queue = get_todays_task_queue(&res.week, wk_prog.as_ref(), now_ms);
-                let due_reviews = get_due_reviews(
-                    Some(&res.week),
-                    wk_prog.as_ref(),
-                    &data.daily_check_ins,
-                    &data.reviews,
-                    &data.structured_reviews,
-                    now_ms,
-                );
-                let today_key = to_date_key(now_ms);
-                let month_key = if today_key.len() >= 7 {
-                    today_key[..7].to_string()
-                } else {
-                    get_month_key_from_week(&res.week)
-                };
-                let (month_exp, _) = summarize_month_finance(&data.finance_entries, &month_key);
                 let eff_goal = if queue.target_hours > 0.0 {
                     queue.target_hours
                 } else {
                     data.settings.weekly_goal_hours
                 };
                 let title = format!("Weekly goal ({})", queue.tier.as_str());
-                let deliverable = res.week.deliverable.clone();
+                let counts = Some((queue.completed_tasks.len(), queue.total_tier_tasks));
 
                 let card = html! {
                     <TodaysMissionCard
@@ -154,8 +148,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                         status={res.status}
                         progress={wk_prog}
                         queue={queue}
-                        due_reviews={due_reviews}
-                        month_expense_inr={month_exp}
                         has_active_shift={data.active_shift.is_some()}
                         on_start_task_shift={props.on_start_task_shift.clone()}
                         on_toggle_task={props.on_toggle_roadmap_task.clone()}
@@ -164,10 +156,9 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                         on_collapse_fallback={props.on_collapse_week_fallback.clone()}
                         on_open_review={props.on_open_review.clone()}
                         on_open_roadmap={props.on_open_roadmap.clone()}
-                        on_open_finance={props.on_open_finance.clone()}
                     />
                 };
-                (card, eff_goal, title, Some(deliverable))
+                (card, eff_goal, title, counts)
             }
             None => {
                 let on_import = {
@@ -209,37 +200,24 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
     let other_splits = &week_splits[1..];
     let order_classes = ["order-5", "order-6", "order-7"];
 
-    let is_shipped = current_lock.map(|l| l.shipped).unwrap_or(false);
-    let shipped_at = current_lock.and_then(|l| l.shipped_at);
-    let friday_title = current_lock
-        .map(|l| l.title.trim())
-        .filter(|t| !t.is_empty())
-        .map(|t| t.to_string())
-        .or(suggested_deliverable)
-        .unwrap_or_else(|| "Friday Lock".to_string());
-    let friday_subtitle = get_friday_due_label(&week_key, is_shipped, shipped_at, now_ms);
-    let week_progress_ratio = if is_shipped {
-        1.0
-    } else {
-        (week_ms as f64 / weekly_goal_ms).clamp(0.0, 1.0)
-    };
+    let total_secured_inr = summarize_total_income(&data.finance_entries);
+    let funds_goal = props.funds_goal_inr.max(100.0);
+    let funds_progress = (total_secured_inr / funds_goal).clamp(0.0, 1.0);
+    let funds_ring_text = format_funds_ring_label(total_secured_inr);
 
     let on_hours_click = {
         let cb = props.on_edit_hours_card.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
     };
     let on_hours_sliders = on_hours_click.clone();
-    let on_toggle_shipped = {
-        let cb = props.on_toggle_friday_shipped.clone();
-        let wk = week_key.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(wk.clone()))
-    };
-    let on_toggle_shipped_btn = on_toggle_shipped.clone();
-    let on_edit_lock = {
-        let cb = props.on_edit_friday_lock.clone();
+    let on_funds_click = {
+        let cb = props.on_open_finance.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
     };
-    let on_edit_lock_btn = on_edit_lock.clone();
+    let on_funds_sliders = {
+        let cb = props.on_edit_funds.clone();
+        Callback::from(move |_: MouseEvent| cb.emit(()))
+    };
     let on_goal_settings = {
         let cb = props.on_open_settings.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
@@ -254,6 +232,19 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
         "goal-card-fill",
         (weekly_goal_pct > 0 && weekly_goal_pct < 100).then_some("has-edge"),
     );
+
+    let goal_sub = match week_task_counts {
+        Some((done, total)) => format!(
+            "{done}/{total} tasks done · {weekly_goal_pct}% of {} hrs (7d: {}h)",
+            format_number_compact(effective_goal_hours),
+            format_hours_number(last_7_ms)
+        ),
+        None => format!(
+            "This week · {weekly_goal_pct}% of {} hrs (7d: {}h)",
+            format_number_compact(effective_goal_hours),
+            format_hours_number(last_7_ms)
+        ),
+    };
 
     html! {
         <div class="dashboard-stack">
@@ -293,78 +284,37 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     </button>
                 </div>
 
-                // Row 2: Full-width Hero Card (3-Month Heatmap + Friday Lock)
-                <section class="bento-card hero-card order-3 span-2" aria-label="Consistency heatmap and Friday Lock">
+                // Row 2: 3-Month Consistency Heatmap Card (active days in current month)
+                <section class="bento-card hero-card order-3 span-2" aria-label="Activity heatmap">
                     <Heatmap
                         daily_map={daily_map}
                         now_ms={now_ms}
                         on_select_date={props.on_select_heatmap_date.clone()}
                     />
-
-                    <div class="friday-lock-row">
-                        <div class="friday-lock-left">
-                            <button
-                                type="button"
-                                class="friday-ring-btn"
-                                aria-label={if is_shipped { "Mark Friday Lock as unshipped" } else { "Mark Friday Lock as shipped" }}
-                                title={if is_shipped { "Shipped (tap to undo)" } else { "Tap to mark shipped" }}
-                                onclick={on_toggle_shipped}
-                            >
-                                <Ring
-                                    progress={week_progress_ratio}
-                                    value={AttrValue::from(week_shifts.len().to_string())}
-                                    size={48}
-                                    stroke_width={3.8}
-                                />
-                            </button>
-
-                            <button type="button" class="friday-text-btn" onclick={on_edit_lock}>
-                                <div class="card-title">{ friday_title }</div>
-                                <div class="card-subtitle">{ friday_subtitle }</div>
-                            </button>
-                        </div>
-
-                        <div class="friday-actions">
-                            <button
-                                type="button"
-                                class={classes!("ship-toggle-btn", is_shipped.then_some("shipped"))}
-                                aria-label={if is_shipped { "Shipped" } else { "Toggle shipped" }}
-                                title={if is_shipped { "Shipped" } else { "Mark shipped" }}
-                                onclick={on_toggle_shipped_btn}
-                            >
-                                { icons::check(16, 2.5) }
-                            </button>
-
-                            <button
-                                type="button"
-                                class="icon-ghost-btn"
-                                aria-label="Edit Friday Lock"
-                                title="Edit Friday Lock"
-                                onclick={on_edit_lock_btn}
-                            >
-                                { icons::sliders_horizontal(17, 1.85) }
-                            </button>
-                        </div>
-                    </div>
                 </section>
 
-                // Row 3: Split two-tone horizontal Weekly Goal progress card
+                // Row 3: Weekly Goal card (hours + weekly tasks counter)
                 <div class="order-4 weekly-goal-wrap">
                     <div class="goal-card">
                         <div class={fill_class} style={fill_style} aria-hidden="true" />
                         <div class="goal-card-inner">
                             <div style="min-width:0;">
                                 <div class="card-title">{ goal_title }</div>
-                                <div class="card-subtitle tabular-nums">
-                                    { format!(
-                                        "This week · {weekly_goal_pct}% of {} hrs (7d: {}h)",
-                                        format_number_compact(effective_goal_hours),
-                                        format_hours_number(last_7_ms)
-                                    ) }
-                                </div>
+                                <div class="card-subtitle tabular-nums">{ goal_sub }</div>
                             </div>
 
                             <div class="goal-right">
+                                {if let Some((done, total)) = week_task_counts {
+                                    html! {
+                                        <div class="goal-readout" style="padding-right:10px;border-right:1px solid rgba(255,255,255,0.08);">
+                                            <span class="goal-number tabular-nums">{ format!("{done}/{total}") }</span>
+                                            <span class="hero-unit sm">{"tasks"}</span>
+                                        </div>
+                                    }
+                                } else {
+                                    html! {}
+                                }}
+
                                 <div class="goal-readout">
                                     <span class="goal-number tabular-nums">{ format_hours_number(week_ms) }</span>
                                     <span class="hero-unit sm">{"hrs"}</span>
@@ -384,11 +334,45 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     </div>
                 </div>
 
-                // Row 4: Remaining department ring cards
+                // Row 4: Remaining 3 Department Ring Cards
                 {for other_splits.iter().enumerate().map(|(idx, split)| {
                     let order = order_classes.get(idx).copied().unwrap_or("order-7");
                     render_dept_card(split, order, &props.on_start_dept_shift, &props.on_edit_dept_target)
                 })}
+
+                // Right-side Circular Counter: Funds Secured
+                <div class="bento-card-interactive sq-card order-8">
+                    <button
+                        type="button"
+                        class="sq-card-btn"
+                        aria-label="Open Finance ₹ ledger"
+                        onclick={on_funds_click}
+                    >
+                        <Ring
+                            progress={funds_progress}
+                            value={AttrValue::from(funds_ring_text)}
+                            size={64}
+                            stroke_width={4.2}
+                        />
+
+                        <div class="card-meta">
+                            <div class="card-title">{"Funds Secured"}</div>
+                            <div class="card-subtitle tabular-nums">
+                                { format!("Goal ₹{}", format_inr(funds_goal)) }
+                            </div>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="card-sliders-btn"
+                        aria-label="Log funds or edit goal"
+                        title="Log funds or edit goal"
+                        onclick={on_funds_sliders}
+                    >
+                        { icons::sliders_horizontal(17, 1.85) }
+                    </button>
+                </div>
 
                 // Custom tracked counters
                 {for data.custom_metrics.iter().map(|metric| {
@@ -409,7 +393,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     };
 
                     html! {
-                        <div key={metric.id.clone()} class="bento-card-interactive sq-card order-8">
+                        <div key={metric.id.clone()} class="bento-card-interactive sq-card order-9">
                             <button
                                 type="button"
                                 class="sq-card-btn"

@@ -3,7 +3,9 @@ pub mod auth_gate;
 pub mod clock_in_modal;
 pub mod custom_metric_modal;
 pub mod dept_target_modal;
+#[allow(dead_code)]
 pub mod friday_lock_modal;
+pub mod funds_modal;
 pub mod heatmap;
 pub mod hours_card_modal;
 pub mod modal;

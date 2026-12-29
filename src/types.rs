@@ -42,7 +42,7 @@ impl DepartmentId {
             DepartmentId::WritersRoom => "Writers' Room",
             DepartmentId::DirectorsChair => "Director's Chair",
             DepartmentId::ActorsGym => "Actor's Gym",
-            DepartmentId::ProductionHustle => "Production & Hustle",
+            DepartmentId::ProductionHustle => "Production & Networking",
         }
     }
 

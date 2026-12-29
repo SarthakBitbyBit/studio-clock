@@ -23,12 +23,24 @@ pub fn ring(props: &RingProps) -> Html {
     let circumference = 2.0 * std::f64::consts::PI * radius;
     let dash_offset = circumference * (1.0 - clamped);
     let center = s / 2.0;
-    let font_size = if props.size >= 60 {
+    let base_fs = if props.size >= 60 {
         22
     } else if props.size >= 46 {
         17
     } else {
         13
+    };
+    let char_len = props.value.chars().count();
+    let font_size = if props.size >= 60 {
+        if char_len >= 6 {
+            13
+        } else if char_len >= 4 {
+            15
+        } else {
+            base_fs
+        }
+    } else {
+        base_fs
     };
 
     let size_px = format!("width:{}px;height:{}px;", props.size, props.size);

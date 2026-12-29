@@ -832,14 +832,16 @@ button {
   z-index: 2;
   padding: 16px 20px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
 }
 
 @media (min-width: 640px) {
   .goal-card-inner {
     padding: 20px 24px;
+    flex-wrap: nowrap;
   }
 }
 
@@ -848,6 +850,7 @@ button {
   align-items: center;
   gap: 12px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .goal-readout {

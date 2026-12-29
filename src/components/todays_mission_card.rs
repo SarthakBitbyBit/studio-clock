@@ -1,10 +1,7 @@
 use yew::prelude::*;
 
-use crate::constants::MONTHLY_BUDGET_CAP_INR;
 use crate::icons;
-use crate::roadmap_engine::{
-    format_inr, DailyTaskQueue, DueReviewsStatus, RoadmapStatus, TaskBucket,
-};
+use crate::roadmap_engine::{DailyTaskQueue, RoadmapStatus, TaskBucket};
 use crate::types::{CapacityTier, DepartmentId, RoadmapWeek, RoadmapWeekProgress};
 
 #[derive(Properties, PartialEq)]
@@ -13,8 +10,6 @@ pub struct TodaysMissionCardProps {
     pub status: RoadmapStatus,
     pub progress: Option<RoadmapWeekProgress>,
     pub queue: DailyTaskQueue,
-    pub due_reviews: DueReviewsStatus,
-    pub month_expense_inr: f64,
     pub has_active_shift: bool,
     pub on_start_task_shift: Callback<(DepartmentId, String, String)>,
     pub on_toggle_task: Callback<(String, String, Option<bool>)>,
@@ -23,7 +18,6 @@ pub struct TodaysMissionCardProps {
     pub on_collapse_fallback: Callback<String>,
     pub on_open_review: Callback<()>,
     pub on_open_roadmap: Callback<()>,
-    pub on_open_finance: Callback<()>,
 }
 
 #[function_component(TodaysMissionCard)]
@@ -32,7 +26,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
     let week = &props.week;
     let queue = &props.queue;
     let primary = queue.primary_task.as_ref();
-    let over_budget = props.month_expense_inr > MONTHLY_BUDGET_CAP_INR as f64;
     let tiers = [CapacityTier::Low, CapacityTier::Standard, CapacityTier::Stretch];
 
     let week_badge = if week.week_number == 0 {
@@ -50,11 +43,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
         Callback::from(move |_: MouseEvent| cb.emit(()))
     };
     let on_open_review_2 = on_open_review.clone();
-    let on_open_review_3 = on_open_review.clone();
-    let on_open_finance = {
-        let cb = props.on_open_finance.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(()))
-    };
     let on_toggle_expand = {
         let expanded = expanded.clone();
         Callback::from(move |_: MouseEvent| expanded.set(!*expanded))
@@ -77,7 +65,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
     combined_queue.extend(queue.upcoming_queue.clone());
 
     html! {
-        <section class="bento-card mission-card" aria-label="Today's Assigned Tasks">
+        <section class="bento-card mission-card" aria-label="Today's Mission">
             <div class="mission-top-strip">
                 <div class="badge-row">
                     <button type="button" class="chip-btn" onclick={on_open_roadmap}>
@@ -90,7 +78,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
 
                     {if props.status == RoadmapStatus::PreflightEarly {
                         html! {
-                            <span class="tag-badge subtle">{"Starts 30 Dec (ready early)"}</span>
+                            <span class="tag-badge subtle">{"Starts 30 Dec"}</span>
                         }
                     } else {
                         html! {}
@@ -107,26 +95,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     } else {
                         html! {}
                     }}
-
-                    {if props.due_reviews.pending_count > 0 {
-                        let suffix = if props.due_reviews.pending_count == 1 { "" } else { "s" };
-                        html! {
-                            <button type="button" class="chip-btn" onclick={on_open_review_2}>
-                                { format!("{} review{suffix} due", props.due_reviews.pending_count) }
-                                { icons::arrow_right(12) }
-                            </button>
-                        }
-                    } else {
-                        html! {}
-                    }}
-
-                    <button
-                        type="button"
-                        class={classes!("chip-btn", "tabular-nums", if over_budget { "over" } else { "muted-pill" })}
-                        onclick={on_open_finance}
-                    >
-                        { format!("₹{} / ₹{} mo", format_inr(props.month_expense_inr), format_inr(MONTHLY_BUDGET_CAP_INR as f64)) }
-                    </button>
                 </div>
 
                 <div class="tier-group" role="group" aria-label="Weekly capacity tier">
@@ -148,35 +116,17 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                 </div>
             </div>
 
-            <div style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px;">
-                <div style="min-width:0;flex:1;">
-                    <div class="field-label" style="margin:0;font-size:11px;letter-spacing:0.08em;">
-                        { format!(
-                            "Today's Mission · {}/{} done this week",
-                            queue.completed_tasks.len(),
-                            queue.total_tier_tasks
-                        ) }
-                    </div>
-                    <p style="margin:4px 0 0;font-size:13.5px;color:#aeaeb2;">{ &week.objective }</p>
-                </div>
-                {if queue.backlog_count > 0 {
-                    html! {
-                        <span class="tag-badge subtle tabular-nums">
-                            { format!("{} backlog in priority order", queue.backlog_count) }
-                        </span>
-                    }
-                } else {
-                    html! {}
-                }}
+            <div class="field-label" style="margin:16px 0 0;font-size:11px;letter-spacing:0.08em;">
+                {"Today's Mission"}
             </div>
 
             {match primary {
                 Some(item) => {
                     let task = &item.task;
-                    let bucket_label = match item.bucket {
-                        TaskBucket::Backlog => format!("Backlog · {}", item.day_label),
+                    let day_text = match item.bucket {
+                        TaskBucket::Backlog => format!("Due · {}", item.day_label),
                         TaskBucket::Today => format!("Today · {}", item.day_label),
-                        TaskBucket::Upcoming => format!("Up Next · {}", item.day_label),
+                        TaskBucket::Upcoming => item.day_label.to_string(),
                     };
                     let on_start = {
                         let cb = props.on_start_task_shift.clone();
@@ -199,31 +149,25 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     };
 
                     html! {
-                        <div class="mission-spotlight">
+                        <div class="mission-spotlight" style="margin-top:8px;">
                             <div style="min-width:0;flex:1;">
-                                <div class="badge-row" style="gap:6px;">
-                                    <span class="tag-badge inverted">{ format!("P{}", task.priority) }</span>
-                                    <span class="tag-badge outline">{ bucket_label }</span>
-                                    <span class="tag-badge subtle">{ format!("[{}]", task.project_tag.as_str()) }</span>
-                                    <span class="muted" style="font-size:11.5px;">{ task.department_id.name() }</span>
-                                    <span class="muted" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;">
+                                <div class="badge-row" style="gap:8px;align-items:center;">
+                                    <span class="tag-badge outline" style="text-transform:none;letter-spacing:0;font-size:11.5px;color:#ffffff;">
+                                        { task.department_id.name() }
+                                    </span>
+                                    <span class={classes!(
+                                        "tag-badge",
+                                        if item.bucket == TaskBucket::Backlog { "inverted" } else { "subtle" }
+                                    )} style="font-size:11px;">
+                                        { day_text }
+                                    </span>
+                                    <span class="muted tabular-nums" style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;">
                                         { icons::clock_icon(12) }
                                         { format!("{}m", task.estimated_minutes) }
                                     </span>
                                 </div>
 
                                 <h2 class="mission-title">{ &task.title }</h2>
-
-                                {if let Some(ref dw) = task.done_when {
-                                    html! {
-                                        <p class="muted" style="margin:4px 0 0;font-size:12.5px;">
-                                            {"Done when: "}
-                                            <span style="color:#c7c7cc;">{ dw }</span>
-                                        </p>
-                                    }
-                                } else {
-                                    html! {}
-                                }}
 
                                 {if let Some(ref url) = task.resource_url {
                                     html! {
@@ -254,8 +198,8 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                 <button
                                     type="button"
                                     class="skip-circle-btn"
-                                    aria-label="Skip task for this week"
-                                    title="Defer / skip"
+                                    aria-label="Defer task"
+                                    title="Defer task"
                                     onclick={on_skip}
                                 >
                                     { icons::skip_forward(14) }
@@ -265,15 +209,12 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     }
                 }
                 None => html! {
-                    <div class="inset-box" style="margin-top:16px;text-align:center;padding:20px;">
+                    <div class="inset-box" style="margin-top:8px;text-align:center;padding:20px;">
                         <p class="fw-600" style="margin:0;font-size:15px;">
                             { format!("All {} tasks for this week are cleared.", queue.tier.as_str()) }
                         </p>
-                        <p class="muted" style="margin:4px 0 0;font-size:12.5px;">
-                            { format!("Deliverable: {}. Log your review or protect your rest.", week.deliverable) }
-                        </p>
                         <div style="margin-top:12px;">
-                            <button type="button" class="oled-btn-primary compact" onclick={on_open_review_3}>
+                            <button type="button" class="oled-btn-primary compact" onclick={on_open_review_2}>
                                 {"Open Review"}
                             </button>
                         </div>
@@ -295,26 +236,21 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     ) }
                 </button>
 
-                <div class="btn-group" style="gap:12px;">
-                    {if queue.tier != CapacityTier::Low {
-                        html! {
-                            <button
-                                type="button"
-                                class="task-link"
-                                style="margin:0;color:#8e8e93;"
-                                title={week.fallback.clone()}
-                                onclick={on_collapse}
-                            >
-                                {"Week collapsing? Switch to fallback"}
-                            </button>
-                        }
-                    } else {
-                        html! {}
-                    }}
-                    <span class="dim" style="font-size:11.5px;">
-                        {"College 9am–4:30pm · CSE 2h · 9–11pm protected"}
-                    </span>
-                </div>
+                {if queue.tier != CapacityTier::Low {
+                    html! {
+                        <button
+                            type="button"
+                            class="task-link"
+                            style="margin:0;color:#8e8e93;"
+                            title={week.fallback.clone()}
+                            onclick={on_collapse}
+                        >
+                            {"Week collapsing? Switch to fallback"}
+                        </button>
+                    }
+                } else {
+                    html! {}
+                }}
             </div>
 
             {if *expanded {
@@ -323,8 +259,8 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                         {for combined_queue.iter().map(|item| {
                             let task = &item.task;
                             let bucket_txt = match item.bucket {
-                                TaskBucket::Backlog => format!("Backlog ({})", item.day_label),
-                                TaskBucket::Today => format!("Today ({})", item.day_label),
+                                TaskBucket::Backlog => format!("Due · {}", item.day_label),
+                                TaskBucket::Today => format!("Today · {}", item.day_label),
                                 TaskBucket::Upcoming => item.day_label.to_string(),
                             };
                             let on_done = {
@@ -353,12 +289,11 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                         </button>
                                         <div style="min-width:0;">
                                             <div class="muted" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;align-items:center;">
-                                                <span class="tag-badge">{ format!("P{}", task.priority) }</span>
+                                                <span style="color:#d1d1d6;font-weight:600;">{ task.department_id.name() }</span>
+                                                <span class="dim">{"·"}</span>
                                                 <span>{ bucket_txt }</span>
                                                 <span class="dim">{"·"}</span>
-                                                <span style="color:#aeaeb2;">{ format!("[{}]", task.project_tag.as_str()) }</span>
-                                                <span class="dim">{"·"}</span>
-                                                <span>{ format!("{} · {}m", task.department_id.short_name(), task.estimated_minutes) }</span>
+                                                <span>{ format!("{}m", task.estimated_minutes) }</span>
                                             </div>
                                             <p style="margin:3px 0 0;font-size:13.5px;font-weight:500;">{ &task.title }</p>
                                         </div>
@@ -371,7 +306,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                         onclick={on_start}
                                     >
                                         { icons::play(12) }
-                                        {"Start"}
+                                        {"Start Shift"}
                                     </button>
                                 </div>
                             }

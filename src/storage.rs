@@ -6,10 +6,10 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Blob, BlobPropertyBag, HtmlAnchorElement, Url};
 
 use crate::constants::{
-    MAX_LOCK_NOTE_CHARS, MAX_LOCK_TITLE_CHARS, MAX_METRIC_NAME_CHARS, MAX_METRIC_UNIT_CHARS,
-    MAX_REVIEW_TEXT_CHARS, MAX_ROADMAP_PACK_BYTES, MAX_SHIFT_OBJECTIVE_CHARS, MAX_WRAP_NOTE_CHARS,
-    SCHEMA_VERSION, STORAGE_KEY_ACTIVE_SHIFT, STORAGE_KEY_LOCAL_MODE, STORAGE_KEY_ROADMAP_PACK,
-    STORAGE_KEY_SNAPSHOT,
+    DEFAULT_FUNDS_GOAL_INR, MAX_LOCK_NOTE_CHARS, MAX_LOCK_TITLE_CHARS, MAX_METRIC_NAME_CHARS,
+    MAX_METRIC_UNIT_CHARS, MAX_REVIEW_TEXT_CHARS, MAX_ROADMAP_PACK_BYTES, MAX_SHIFT_OBJECTIVE_CHARS,
+    MAX_WRAP_NOTE_CHARS, SCHEMA_VERSION, STORAGE_KEY_ACTIVE_SHIFT, STORAGE_KEY_FUNDS_GOAL_INR,
+    STORAGE_KEY_LOCAL_MODE, STORAGE_KEY_ROADMAP_PACK, STORAGE_KEY_SNAPSHOT,
 };
 use crate::date::{is_valid_date_key, now_ms};
 use crate::types::{
@@ -67,6 +67,22 @@ pub fn load_local_mode_chosen() -> bool {
     LocalStorage::get::<String>(STORAGE_KEY_LOCAL_MODE)
         .map(|v| v == "1")
         .unwrap_or(false)
+}
+
+pub fn load_funds_goal_inr() -> f64 {
+    LocalStorage::get::<f64>(STORAGE_KEY_FUNDS_GOAL_INR)
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(DEFAULT_FUNDS_GOAL_INR)
+}
+
+pub fn save_funds_goal_inr(val: f64) {
+    let clean = if val.is_finite() && val >= 100.0 {
+        val.clamp(100.0, 1_000_000_000.0).round()
+    } else {
+        DEFAULT_FUNDS_GOAL_INR
+    };
+    let _ = LocalStorage::set(STORAGE_KEY_FUNDS_GOAL_INR, clean);
 }
 
 pub fn save_local_mode_chosen(chosen: bool) {

@@ -11,25 +11,26 @@ use crate::components::auth_gate::AuthGate;
 use crate::components::clock_in_modal::ClockInModal;
 use crate::components::custom_metric_modal::{CustomMetricModal, SaveMetricPayload};
 use crate::components::dept_target_modal::DeptTargetModal;
-use crate::components::friday_lock_modal::FridayLockModal;
+use crate::components::funds_modal::FundsModal;
 use crate::components::hours_card_modal::HoursCardModal;
 use crate::components::nav_shell::NavShell;
 use crate::components::settings_modal::SettingsModal;
 use crate::components::shift_edit_modal::ShiftEditModal;
 use crate::components::wrap_up_modal::{ClockOutPayload, WrapUpModal};
-use crate::date::{get_monday_week_key_from_ms, get_next_week_key, now_ms, to_date_key};
+use crate::date::{get_next_week_key, now_ms, to_date_key};
 use crate::firebase::{self, BatchOp, FirebaseCallbacks};
 use crate::icons;
 use crate::roadmap_engine::{
     find_week_for_task, get_current_roadmap_week, get_default_tier_for_load, get_due_reviews,
+    summarize_total_income,
 };
 use crate::storage::{
-    build_backup_payload, download_json_file, generate_id, load_local_mode_chosen,
-    load_local_snapshot, load_roadmap_pack_local, parse_roadmap_pack_json, sanitize_active_shift,
-    sanitize_custom_metric, sanitize_daily_check_in, sanitize_finance_entry,
+    build_backup_payload, download_json_file, generate_id, load_funds_goal_inr,
+    load_local_mode_chosen, load_local_snapshot, load_roadmap_pack_local, parse_roadmap_pack_json,
+    sanitize_active_shift, sanitize_custom_metric, sanitize_daily_check_in, sanitize_finance_entry,
     sanitize_network_contact, sanitize_opportunity_record, sanitize_review,
     sanitize_roadmap_pack, sanitize_roadmap_progress, sanitize_settings, sanitize_shift,
-    sanitize_structured_review, sanitize_weekly_lock, save_active_shift_local,
+    sanitize_structured_review, sanitize_weekly_lock, save_active_shift_local, save_funds_goal_inr,
     save_local_mode_chosen, save_local_snapshot, save_roadmap_pack_local, truncate_chars,
 };
 use crate::types::{
@@ -415,6 +416,7 @@ pub fn app() -> Html {
     let has_pending_writes = use_state(|| false);
     let local_draft_count = use_state(|| 0usize);
     let current_ms = use_state(now_ms);
+    let funds_goal_inr = use_state(load_funds_goal_inr);
 
     // Navigation & modals
     let active_tab = use_state(|| TabId::Dashboard);
@@ -425,7 +427,7 @@ pub fn app() -> Html {
     let clock_in_dept = use_state(|| DepartmentId::WritersRoom);
     let wrap_up_open = use_state(|| false);
     let settings_open = use_state(|| false);
-    let friday_lock_open = use_state(|| false);
+    let funds_modal_open = use_state(|| false);
     let hours_modal_open = use_state(|| false);
     let editing_dept_target = use_state(|| None::<DepartmentId>);
     let metric_modal_open = use_state(|| false);
@@ -1325,57 +1327,6 @@ pub fn app() -> Html {
         })
     };
 
-    // Friday Lock
-    let on_save_lock = {
-        let data_ref = data_ref.clone();
-        let user_ref = user_ref.clone();
-        let commit_local = commit_local.clone();
-        Callback::from(move |raw_lock: WeeklyLock| {
-            let Some(lock) = sanitize_weekly_lock(raw_lock) else {
-                return;
-            };
-            let mut next = data_ref.borrow().clone();
-            next.weekly_locks.insert(lock.week_key.clone(), lock.clone());
-            commit_local(next);
-            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
-                spawn_local(async move {
-                    let _ =
-                        firebase::set_doc(&["users", &uid, "weeklyLocks", &lock.week_key], &lock)
-                            .await;
-                });
-            }
-        })
-    };
-
-    let on_toggle_friday_shipped = {
-        let data_ref = data_ref.clone();
-        let roadmap_pack_ref = roadmap_pack_ref.clone();
-        let on_save_lock = on_save_lock.clone();
-        Callback::from(move |week_key: String| {
-            let existing = data_ref.borrow().weekly_locks.get(&week_key).cloned();
-            let next_shipped = !existing.as_ref().map(|l| l.shipped).unwrap_or(false);
-            let ts = now_ms();
-            let default_title = roadmap_pack_ref
-                .borrow()
-                .as_ref()
-                .and_then(|p| p.weeks.iter().find(|w| w.week_key == week_key))
-                .map(|w| w.deliverable.clone())
-                .unwrap_or_default();
-            on_save_lock.emit(WeeklyLock {
-                week_key,
-                title: existing
-                    .as_ref()
-                    .map(|l| l.title.clone())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(default_title),
-                note: existing.as_ref().map(|l| l.note.clone()).unwrap_or_default(),
-                shipped: next_shipped,
-                shipped_at: if next_shipped { Some(ts) } else { None },
-                updated_at: ts,
-            });
-        })
-    };
-
     // Reviews (Weekly + Daily + Structured)
     let on_save_review = {
         let data_ref = data_ref.clone();
@@ -1929,9 +1880,6 @@ pub fn app() -> Html {
         SyncStatus::Synced
     };
 
-    let week_key = get_monday_week_key_from_ms(*current_ms);
-    let current_lock = data.weekly_locks.get(&week_key).cloned();
-
     let roadmap_week = roadmap_pack
         .as_ref()
         .and_then(|pack| get_current_roadmap_week(&pack.weeks, *current_ms))
@@ -1947,8 +1895,7 @@ pub fn app() -> Html {
         &data.structured_reviews,
         *current_ms,
     );
-    let suggested_lock_title = roadmap_week.as_ref().map(|w| w.deliverable.clone());
-    let suggested_lock_note = roadmap_week.as_ref().map(|w| w.done_when.clone());
+    let total_secured_inr = summarize_total_income(&data.finance_entries);
 
     let on_select_tab = {
         let active_tab = active_tab.clone();
@@ -1991,9 +1938,16 @@ pub fn app() -> Html {
         let hours_modal_open = hours_modal_open.clone();
         Callback::from(move |_: ()| hours_modal_open.set(true))
     };
-    let on_edit_friday_lock = {
-        let friday_lock_open = friday_lock_open.clone();
-        Callback::from(move |_: ()| friday_lock_open.set(true))
+    let on_edit_funds = {
+        let funds_modal_open = funds_modal_open.clone();
+        Callback::from(move |_: ()| funds_modal_open.set(true))
+    };
+    let on_save_funds_goal = {
+        let funds_goal_inr = funds_goal_inr.clone();
+        Callback::from(move |goal: f64| {
+            save_funds_goal_inr(goal);
+            funds_goal_inr.set(goal.round());
+        })
     };
     let on_add_custom_metric = {
         let editing_metric = editing_metric.clone();
@@ -2096,6 +2050,7 @@ pub fn app() -> Html {
                         <DashboardView
                             data={(*data).clone()}
                             roadmap_pack={(*roadmap_pack).clone()}
+                            funds_goal_inr={*funds_goal_inr}
                             now_ms={*current_ms}
                             on_start_dept_shift={open_clock_in_dept}
                             on_start_task_shift={on_start_task_shift.clone()}
@@ -2105,12 +2060,11 @@ pub fn app() -> Html {
                             on_collapse_week_fallback={on_collapse_week_fallback}
                             on_edit_dept_target={on_edit_dept_target}
                             on_edit_hours_card={on_edit_hours_card}
-                            on_edit_friday_lock={on_edit_friday_lock}
-                            on_toggle_friday_shipped={on_toggle_friday_shipped}
+                            on_edit_funds={on_edit_funds}
                             on_open_settings={on_open_settings.clone()}
                             on_open_review={on_open_review}
                             on_open_roadmap={on_open_roadmap}
-                            on_open_finance={on_open_finance}
+                            on_open_finance={on_open_finance.clone()}
                             on_add_custom_metric={on_add_custom_metric}
                             on_open_custom_metric={on_open_custom_metric}
                             on_select_heatmap_date={on_select_heatmap_date}
@@ -2151,7 +2105,7 @@ pub fn app() -> Html {
                             on_toggle_resource={on_toggle_resource}
                             on_save_contact={on_save_contact}
                             on_delete_contact={on_delete_contact}
-                            on_save_finance_entry={on_save_finance_entry}
+                            on_save_finance_entry={on_save_finance_entry.clone()}
                             on_delete_finance_entry={on_delete_finance_entry}
                             on_open_settings={on_open_settings.clone()}
                         />
@@ -2200,17 +2154,17 @@ pub fn app() -> Html {
                 on_discard={on_discard_shift}
             />
 
-            <FridayLockModal
-                open={*friday_lock_open}
-                week_key={week_key}
-                lock={current_lock}
-                suggested_title={suggested_lock_title}
-                suggested_note={suggested_lock_note}
+            <FundsModal
+                open={*funds_modal_open}
+                total_secured_inr={total_secured_inr}
+                funds_goal_inr={*funds_goal_inr}
                 on_close={{
-                    let s = friday_lock_open.clone();
+                    let s = funds_modal_open.clone();
                     Callback::from(move |_: ()| s.set(false))
                 }}
-                on_save={on_save_lock}
+                on_save_goal={on_save_funds_goal}
+                on_log_funds={on_save_finance_entry}
+                on_open_finance={on_open_finance}
             />
 
             <HoursCardModal
