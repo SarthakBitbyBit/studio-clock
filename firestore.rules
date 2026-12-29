@@ -28,6 +28,7 @@ rules_version = '2';
 //   - wrapNote: string (required, 0..500 chars)
 //   - outputMetricId: string | null (optional, 0..128 chars when string)
 //   - outputValue: number | null (optional, -1000000000000..1000000000000 when number)
+//   - roadmapTaskId: string | null (optional, 0..64 chars when string)
 //   - createdAt: number (required, immutable on update, 0..8640000000000000)
 //   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
 //
@@ -70,6 +71,7 @@ rules_version = '2';
 //   - accumulatedPausedMs: number (required, 0..8640000000000000)
 //   - pausedAt: number | null (optional, 0..8640000000000000 when number)
 //   - isPaused: bool (required)
+//   - roadmapTaskId: string | null (optional, 0..64 chars when string)
 //   - updatedAt: number (required, 0..8640000000000000)
 //
 // Singleton document: users/{uid}/settings/preferences
@@ -77,6 +79,81 @@ rules_version = '2';
 //   - weeklyGoalHours: number (required, > 0 and <= 168)
 //   - departmentTargets: map (required, exact keys: writers_room, directors_chair, actors_gym, production_hustle; each number 0..100)
 //   - hoursCardRange: string (optional, enum: week | 7d | all)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Subcollection: users/{uid}/roadmapProgress/{weekKey}
+// Document ID: YYYY-MM-DD matching weekKey field
+// Fields:
+//   - weekKey: string (required, immutable on update, YYYY-MM-DD, matches path {weekKey})
+//   - selectedTier: string (required, enum: low | standard | stretch)
+//   - loadOverride: string | null (optional, enum: preflight | term | exam | recovery | shoot | vacation | performance)
+//   - completedTaskIds: list (required, max 60 items)
+//   - skippedTaskIds: list (required, max 60 items)
+//   - collapsedToFallback: bool (optional)
+//   - spendInr: number (required, 0..1000000000)
+//   - blocker: string (required, 0..500 chars)
+//   - evidencePath: string (required, 0..300 chars)
+//   - gateOutcome: string | null (optional, enum: passed | failed | deferred)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Subcollection: users/{uid}/dailyCheckIns/{dateKey}
+// Document ID: YYYY-MM-DD matching dateKey field
+// Fields:
+//   - dateKey: string (required, immutable on update, YYYY-MM-DD, matches path {dateKey})
+//   - topTarget: string (required, 0..240 chars)
+//   - completed: bool (required)
+//   - reflectionNote: string (required, 0..1000 chars)
+//   - energy: string (required, enum: good | tight | drained)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Subcollection: users/{uid}/structuredReviews/{reviewId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - kind: string (required, enum: monthly | quarterly | gate)
+//   - periodKey: string (required, 1..32 chars)
+//   - title: string (required, 0..160 chars)
+//   - answers: map (required, max 25 entries)
+//   - spendInr: number | null (optional, 0..1000000000 when number)
+//   - outcome: string (optional, 0..64 chars)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Subcollection: users/{uid}/networkContacts/{contactId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - name: string (required, 1..120 chars)
+//   - role: string (required, 0..120 chars)
+//   - howKnown: string (required, 0..160 chars)
+//   - lastContactDate: string (required, empty string or YYYY-MM-DD)
+//   - whatSent: string (required, 0..300 chars)
+//   - replyStatus: string (required, enum: waiting | replied | meeting | archived)
+//   - nextFollowUpDate: string (required, empty string or YYYY-MM-DD)
+//   - notes: string (required, 0..500 chars)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Subcollection: users/{uid}/financeEntries/{entryId}
+// Fields:
+//   - id: string (required, immutable on update, 1..128 chars)
+//   - dateKey: string (required, YYYY-MM-DD format)
+//   - projectTag: string (required, enum: IFP | RASM | FYEO | PORTFOLIO | FEATURE | OTT | CRAFT | ADMIN)
+//   - description: string (required, 0..160 chars)
+//   - amountInr: number (required, 0..1000000000)
+//   - type: string (required, enum: expense | income)
+//   - createdAt: number (required, immutable on update, 0..8640000000000000)
+//   - updatedAt: number (required, 0..8640000000000000, >= createdAt)
+//
+// Subcollection: users/{uid}/opportunityRecords/{oppId}
+// Document ID: matches id field (1..64 chars)
+// Fields:
+//   - id: string (required, immutable on update, 1..64 chars, matches path {oppId})
+//   - status: string (required, enum: watching | prepping | submitted | selected | skipped)
+//   - notes: string (required, 0..500 chars)
+//   - updatedAt: number (required, 0..8640000000000000)
+//
+// Singleton document: users/{uid}/careerState/resources
+// Fields:
+//   - completedResourceIds: list (required, max 100 items)
 //   - updatedAt: number (required, 0..8640000000000000)
 //
 // ===============================================================
@@ -194,6 +271,38 @@ service cloud.firestore {
              (data[field] is string && data[field] in allowedValues);
     }
 
+    // Validate required string enum value
+    function isValidEnum(val, allowedValues) {
+      return val is string && val in allowedValues;
+    }
+
+    // Validate optional nullable string enum field (may be omitted or null)
+    function isValidOptionalNullableEnum(data, field, allowedValues) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field] in allowedValues);
+    }
+
+    // Validate optional boolean field (may be omitted; cannot be null)
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate list type and maximum element count
+    function isValidListSize(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    // Validate map type and maximum key count
+    function isValidMapSize(val, maxSize) {
+      return val is map && val.size() <= maxSize;
+    }
+
+    // Validate empty string or YYYY-MM-DD date key
+    function isValidDateKeyOrEmpty(val) {
+      return val is string && (val == '' || isValidDateKey(val));
+    }
+
     // Validate departmentTargets map (exact 4 department keys, each 0..100)
     function isValidDepartmentTargets(targets) {
       let keys = ['writers_room', 'directors_chair', 'actors_gym', 'production_hustle'];
@@ -214,7 +323,8 @@ service cloud.firestore {
       let allowedFields = [
         'id', 'departmentId', 'objective', 'startedAt', 'endedAt',
         'durationMs', 'dateKey', 'outcome', 'wrapNote',
-        'outputMetricId', 'outputValue', 'createdAt', 'updatedAt'
+        'outputMetricId', 'outputValue', 'roadmapTaskId',
+        'createdAt', 'updatedAt'
       ];
       let requiredFields = [
         'id', 'departmentId', 'objective', 'startedAt', 'endedAt',
@@ -237,6 +347,7 @@ service cloud.firestore {
              isValidString(data.wrapNote, 0, 500) &&
              isValidOptionalNullableString(data, 'outputMetricId', 128) &&
              isValidOptionalNullableNumber(data, 'outputValue', -1000000000000, 1000000000000) &&
+             isValidOptionalNullableString(data, 'roadmapTaskId', 64) &&
              isValidEpochMs(data.createdAt) &&
              isValidEpochMs(data.updatedAt) &&
              data.updatedAt >= data.createdAt;
@@ -300,7 +411,8 @@ service cloud.firestore {
     function isValidActiveShift(data) {
       let allowedFields = [
         'id', 'departmentId', 'objective', 'startedAt',
-        'accumulatedPausedMs', 'pausedAt', 'isPaused', 'updatedAt'
+        'accumulatedPausedMs', 'pausedAt', 'isPaused',
+        'roadmapTaskId', 'updatedAt'
       ];
       let requiredFields = [
         'id', 'departmentId', 'objective', 'startedAt',
@@ -316,6 +428,7 @@ service cloud.firestore {
              isValidEpochMs(data.accumulatedPausedMs) &&
              isValidOptionalNullableEpochMs(data, 'pausedAt') &&
              data.isPaused is bool &&
+             isValidOptionalNullableString(data, 'roadmapTaskId', 64) &&
              isValidEpochMs(data.updatedAt);
     }
 
@@ -334,6 +447,147 @@ service cloud.firestore {
              data.weeklyGoalHours <= 168 &&
              isValidDepartmentTargets(data.departmentTargets) &&
              isValidOptionalEnum(data, 'hoursCardRange', ['week', '7d', 'all']) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidRoadmapProgress(data, weekKey) {
+      let allowedFields = [
+        'weekKey', 'selectedTier', 'loadOverride',
+        'completedTaskIds', 'skippedTaskIds', 'collapsedToFallback',
+        'spendInr', 'blocker', 'evidencePath', 'gateOutcome', 'updatedAt'
+      ];
+      let requiredFields = [
+        'weekKey', 'selectedTier', 'completedTaskIds', 'skippedTaskIds',
+        'spendInr', 'blocker', 'evidencePath', 'updatedAt'
+      ];
+      return data is map &&
+             isValidDateKey(weekKey) &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidDateKey(data.weekKey) &&
+             data.weekKey == weekKey &&
+             isValidEnum(data.selectedTier, ['low', 'standard', 'stretch']) &&
+             isValidOptionalNullableEnum(
+               data,
+               'loadOverride',
+               ['preflight', 'term', 'exam', 'recovery', 'shoot', 'vacation', 'performance']
+             ) &&
+             isValidListSize(data.completedTaskIds, 60) &&
+             isValidListSize(data.skippedTaskIds, 60) &&
+             isValidOptionalBool(data, 'collapsedToFallback') &&
+             isNumberInRange(data.spendInr, 0, 1000000000) &&
+             isValidString(data.blocker, 0, 500) &&
+             isValidString(data.evidencePath, 0, 300) &&
+             isValidOptionalNullableEnum(data, 'gateOutcome', ['passed', 'failed', 'deferred']) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidDailyCheckIn(data, dateKey) {
+      let fields = [
+        'dateKey', 'topTarget', 'completed',
+        'reflectionNote', 'energy', 'updatedAt'
+      ];
+      return data is map &&
+             isValidDateKey(dateKey) &&
+             hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             isValidDateKey(data.dateKey) &&
+             data.dateKey == dateKey &&
+             isValidString(data.topTarget, 0, 240) &&
+             data.completed is bool &&
+             isValidString(data.reflectionNote, 0, 1000) &&
+             isValidEnum(data.energy, ['good', 'tight', 'drained']) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidStructuredReview(data) {
+      let allowedFields = [
+        'id', 'kind', 'periodKey', 'title', 'answers',
+        'spendInr', 'outcome', 'createdAt', 'updatedAt'
+      ];
+      let requiredFields = [
+        'id', 'kind', 'periodKey', 'title', 'answers',
+        'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidEnum(data.kind, ['monthly', 'quarterly', 'gate']) &&
+             isValidString(data.periodKey, 1, 32) &&
+             isValidString(data.title, 0, 160) &&
+             isValidMapSize(data.answers, 25) &&
+             isValidOptionalNullableNumber(data, 'spendInr', 0, 1000000000) &&
+             isValidOptionalString(data, 'outcome', 0, 64) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidNetworkContact(data) {
+      let fields = [
+        'id', 'name', 'role', 'howKnown', 'lastContactDate',
+        'whatSent', 'replyStatus', 'nextFollowUpDate', 'notes',
+        'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidString(data.name, 1, 120) &&
+             isValidString(data.role, 0, 120) &&
+             isValidString(data.howKnown, 0, 160) &&
+             isValidDateKeyOrEmpty(data.lastContactDate) &&
+             isValidString(data.whatSent, 0, 300) &&
+             isValidEnum(data.replyStatus, ['waiting', 'replied', 'meeting', 'archived']) &&
+             isValidDateKeyOrEmpty(data.nextFollowUpDate) &&
+             isValidString(data.notes, 0, 500) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidFinanceEntry(data) {
+      let fields = [
+        'id', 'dateKey', 'projectTag', 'description',
+        'amountInr', 'type', 'createdAt', 'updatedAt'
+      ];
+      return data is map &&
+             hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidDateKey(data.dateKey) &&
+             isValidEnum(
+               data.projectTag,
+               ['IFP', 'RASM', 'FYEO', 'PORTFOLIO', 'FEATURE', 'OTT', 'CRAFT', 'ADMIN']
+             ) &&
+             isValidString(data.description, 0, 160) &&
+             isNumberInRange(data.amountInr, 0, 1000000000) &&
+             isValidEnum(data.type, ['expense', 'income']) &&
+             isValidEpochMs(data.createdAt) &&
+             isValidEpochMs(data.updatedAt) &&
+             data.updatedAt >= data.createdAt;
+    }
+
+    function isValidOpportunityRecord(data, oppId) {
+      let fields = ['id', 'status', 'notes', 'updatedAt'];
+      return data is map &&
+             isValidString(oppId, 1, 64) &&
+             hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             isValidString(data.id, 1, 64) &&
+             data.id == oppId &&
+             isValidEnum(data.status, ['watching', 'prepping', 'submitted', 'selected', 'skipped']) &&
+             isValidString(data.notes, 0, 500) &&
+             isValidEpochMs(data.updatedAt);
+    }
+
+    function isValidCareerResources(data) {
+      let fields = ['completedResourceIds', 'updatedAt'];
+      return data is map &&
+             hasOnlyAllowedFields(data, fields) &&
+             hasRequiredFields(data, fields) &&
+             isValidListSize(data.completedResourceIds, 100) &&
              isValidEpochMs(data.updatedAt);
     }
 
@@ -404,6 +658,82 @@ service cloud.firestore {
                          isValidPreferences(request.resource.data);
         allow update: if isOwner(uid) &&
                          isValidPreferences(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Weekly roadmap execution progress (document ID matches YYYY-MM-DD weekKey)
+      match /roadmapProgress/{weekKey} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidRoadmapProgress(request.resource.data, weekKey);
+        allow update: if isOwner(uid) &&
+                         isValidRoadmapProgress(request.resource.data, weekKey) &&
+                         areImmutableFieldsUnchanged(['weekKey']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Daily focus & energy check-ins (document ID matches YYYY-MM-DD dateKey)
+      match /dailyCheckIns/{dateKey} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidDailyCheckIn(request.resource.data, dateKey);
+        allow update: if isOwner(uid) &&
+                         isValidDailyCheckIn(request.resource.data, dateKey) &&
+                         areImmutableFieldsUnchanged(['dateKey']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Monthly, quarterly, and gate structured reviews
+      match /structuredReviews/{reviewId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidStructuredReview(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidStructuredReview(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Career hub networking contacts
+      match /networkContacts/{contactId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidNetworkContact(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidNetworkContact(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Project expense and income ledger entries
+      match /financeEntries/{entryId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidFinanceEntry(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidFinanceEntry(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Opportunity pipeline status records (document ID matches id field)
+      match /opportunityRecords/{oppId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidOpportunityRecord(request.resource.data, oppId);
+        allow update: if isOwner(uid) &&
+                         isValidOpportunityRecord(request.resource.data, oppId) &&
+                         areImmutableFieldsUnchanged(['id']);
+        allow delete: if isOwner(uid);
+      }
+
+      // Completed career resources checklist singleton
+      match /careerState/resources {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+                         isValidCareerResources(request.resource.data);
+        allow update: if isOwner(uid) &&
+                         isValidCareerResources(request.resource.data);
         allow delete: if isOwner(uid);
       }
     }

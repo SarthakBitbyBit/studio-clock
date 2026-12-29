@@ -8,6 +8,8 @@ interface FridayLockModalProps {
   open: boolean;
   weekKey: string;
   lock: WeeklyLock | undefined;
+  suggestedTitle?: string;
+  suggestedNote?: string;
   onClose: () => void;
   onSave: (lock: Omit<WeeklyLock, 'updatedAt'>) => Promise<void> | void;
 }
@@ -16,6 +18,8 @@ export function FridayLockModal({
   open,
   weekKey,
   lock,
+  suggestedTitle,
+  suggestedNote,
   onClose,
   onSave,
 }: FridayLockModalProps) {
@@ -26,8 +30,8 @@ export function FridayLockModal({
 
   useEffect(() => {
     if (open) {
-      setTitle(lock?.title ?? '');
-      setNote(lock?.note ?? '');
+      setTitle(lock?.title || suggestedTitle || '');
+      setNote(lock?.note || suggestedNote || '');
       setShipped(lock?.shipped ?? false);
       setSaving(false);
     }

@@ -1,0 +1,49 @@
+[package]
+name = "studio-clock"
+version = "1.0.0"
+edition = "2021"
+default-run = "studio-clock"
+
+[dependencies]
+yew = { version = "0.21", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+gloo-storage = "0.3"
+gloo-timers = "0.3"
+web-sys = { version = "0.3", features = [
+  "Blob",
+  "BlobPropertyBag",
+  "CssStyleDeclaration",
+  "Document",
+  "Element",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FileReader",
+  "FocusEvent",
+  "HtmlAnchorElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "HtmlTextAreaElement",
+  "InputEvent",
+  "KeyboardEvent",
+  "MouseEvent",
+  "Navigator",
+  "Node",
+  "ScrollToOptions",
+  "ScrollBehavior",
+  "SubmitEvent",
+  "Url",
+  "Window",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

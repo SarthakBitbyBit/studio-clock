@@ -1,40 +1,52 @@
-# Studio Clock
+# Studio Clock (Rust + Yew + WebAssembly PWA)
 
-Offline-first, cross-device synced Progressive Web App (PWA) for a writer-director who also practices acting.
+Offline-first, cross-device synced Progressive Web App for a writer-director who also practices acting, rebuilt completely in **Rust (Yew 0.21 CSR + WebAssembly + Trunk)** with zero Node/npm build requirements.
 
-## Features
+## Architecture
 
-- **OLED Matte Dark Bento UI**: `#060608` canvas, subtle elevated charcoal cards, thin tabular progress rings, 3-month dot-matrix consistency heatmap, split weekly goal bar, mobile bottom navigation bar, and slim desktop left icon rail.
-- **Cross-Device Active Shift Timer**: Epoch-based timer (`startedAt`, `accumulatedPausedMs`, `pausedAt`, `isPaused`) mirrored to both Cloud Firestore and `localStorage` so laptop and phone stay aligned even while offline.
-- **Friday Lock & Sunday Review**: Pin a weekly deliverable with a quick Shipped toggle, and archive 3-question weekly reflections.
-- **Custom Tracked Counters**: Track pages written, monologue takes, scenes broken down, or any numeric metric—and optionally increment them right from the 10-second shift Wrap-Up modal.
-- **History, Stats & JSON Backups**: Browse/edit/delete shifts by day, compare actual vs. target department splits (40 / 30 / 15 / 15 default), and export/import full JSON backups.
-- **Offline-First PWA**: Workbox precaching (`registerType: 'autoUpdate'`) and Firestore `persistentLocalCache` with `persistentMultipleTabManager()`.
+- **Frontend**: Pure Rust (`yew = "0.21"` CSR, `wasm-bindgen`, `web-sys`, `js-sys`, `gloo-storage`, `gloo-timers`, `serde`, `serde_json`).
+- **Styling**: Handwritten OLED matte dark CSS (`styles.css`) — zero Tailwind/PostCSS/Node needed.
+- **Icons**: Inline Lucide-matched SVG components (`src/icons.rs`) + standalone pure-Rust PNG icon generator (`tools/gen-icons/`, runs automatically via `Trunk.toml` `pre_build` hook).
+- **Offline PWA**: `manifest.webmanifest` + `sw.js` (caches app shell, WASM, JS, CSS, icons, Google Fonts, and Firebase SDK modules with offline navigation fallback).
+- **Cross-Device Sync**: Thin dynamic ES module bridge (`firebase-bridge.js`) loading Firebase v11.2.0 Auth (`signInWithPopup` + `browserLocalPersistence` + `signInWithRedirect` fallback) and Cloud Firestore (`persistentLocalCache` + `persistentMultipleTabManager`). Because SDK imports are dynamic inside `try/catch`, cold offline launches still boot straight into local mode.
+- **Firestore Security**: `firestore.rules` scopes all six paths strictly to `users/{uid}/...` with schema validation and default deny. All Rust structs serialize with exact matching camelCase/snake_case keys.
 
-## Local Setup
-
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Configure Firebase (optional for local-only mode, required for Google Sign-In & cross-device sync):
-   - Copy `.env.example` to `.env` and fill in your Firebase Web App credentials.
-   - In the Firebase Console, enable **Authentication → Google** and **Cloud Firestore**.
-   - Deploy `firestore.rules` to lock all data strictly under `users/{uid}/...`.
-3. Build (automatically runs `prebuild` to generate `public/pwa-192x192.png` and `public/pwa-512x512.png`):
-   ```bash
-   npm run build
-   ```
-4. Start dev server or preview production build:
-   ```bash
-   npm run dev
-   npm run preview
-   ```
-
-## Regenerating PWA Icons
+## Prerequisites
 
 ```bash
-npm run icons
+rustup target add wasm32-unknown-unknown
+cargo install trunk
 ```
 
-This runs the zero-dependency `scripts/generate-icons.mjs` script to write `public/pwa-192x192.png` and `public/pwa-512x512.png`.
+## Build & Run
+
+```bash
+# Optional: generate PWA PNG icons manually (also runs automatically during trunk pre_build)
+cargo run --release --manifest-path tools/gen-icons/Cargo.toml
+
+# Local development server (http://127.0.0.1:8080)
+trunk serve
+
+# Optimized production build -> dist/
+trunk build --release
+```
+
+## Enable Firebase Cross-Device Sync (Optional)
+
+By default, `firebase-config.js` contains empty keys so Studio Clock runs immediately in offline local-only storage. To sync across laptop and phone:
+
+1. Copy credentials from `firebase-config.example.js` into `firebase-config.js` (do not commit real keys to public repos).
+2. In Firebase Console, enable **Authentication → Google** and **Cloud Firestore**.
+3. Validate and deploy `firestore.rules`:
+   ```bash
+   firebase deploy --only firestore:rules --dry-run
+   firebase deploy --only firestore:rules
+   ```
+
+## Optional Cleanup of Legacy TypeScript / Vite Files
+
+If you want to delete the earlier React/Vite scaffold files left on disk:
+
+```powershell
+Remove-Item -Recurse -Force package.json, tsconfig.json, vite.config.ts, postcss.config.js, tailwind.config.js, .env.example, scripts, src\App.tsx, src\main.tsx, src\index.css, src\vite-env.d.ts, src\types.ts, src\constants.ts, src\hooks, src\lib, src\views\*.tsx, src\components\*.tsx -ErrorAction SilentlyContinue
+```

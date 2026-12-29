@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { DEPARTMENT_MAP } from '../constants';
+import { ROADMAP_TASK_LOOKUP } from '../data/roadmap';
 import { formatElapsedClock } from '../lib/date';
 import { getElapsedMs } from '../lib/stats';
 import type { ActiveShift, CustomMetric, ShiftOutcome } from '../types';
@@ -66,6 +67,7 @@ export function WrapUpModal({
   const dept = DEPARTMENT_MAP[shift.departmentId];
   const elapsedMs = getElapsedMs(shift, frozenEndedAt);
   const selectedMetric = customMetrics.find((m) => m.id === metricId);
+  const linkedRoadmap = shift.roadmapTaskId ? ROADMAP_TASK_LOOKUP[shift.roadmapTaskId] : null;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,7 +78,8 @@ export function WrapUpModal({
       await onSave({
         outcome,
         wrapNote: wrapNote.trim(),
-        outputMetricId: metricId && parsedVal !== null && Number.isFinite(parsedVal) ? metricId : null,
+        outputMetricId:
+          metricId && parsedVal !== null && Number.isFinite(parsedVal) ? metricId : null,
         outputValue:
           metricId && parsedVal !== null && Number.isFinite(parsedVal) ? parsedVal : null,
         endedAt: frozenEndedAt,
@@ -105,11 +108,34 @@ export function WrapUpModal({
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <div className="rounded-2xl border border-white/[0.06] bg-[#111114] px-4 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
-            Objective
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+              Objective
+            </div>
+            {linkedRoadmap && (
+              <span className="rounded-md bg-white/[0.08] px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                W{String(linkedRoadmap.week.weekNumber).padStart(2, '0')} · P{linkedRoadmap.task.priority}
+              </span>
+            )}
           </div>
           <div className="mt-1 text-[14.5px] font-medium text-white">{shift.objective}</div>
+          {linkedRoadmap?.task.doneWhen && (
+            <div className="mt-1.5 text-[12px] text-[#8E8E93]">
+              Completion test: {linkedRoadmap.task.doneWhen}
+            </div>
+          )}
         </div>
+
+        {linkedRoadmap && (
+          <div className="rounded-2xl border border-white/[0.06] bg-[#141418] px-4 py-3">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
+              Roadmap Reflection Prompt
+            </div>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-[#D1D1D6]">
+              {linkedRoadmap.week.reflectionPrompt}
+            </p>
+          </div>
+        )}
 
         <div>
           <span className="mb-2 block text-[12px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]">
@@ -133,6 +159,11 @@ export function WrapUpModal({
               );
             })}
           </div>
+          {linkedRoadmap && outcome === 'yes' && (
+            <p className="mt-1.5 text-[11.5px] text-[#8E8E93]">
+              Saving as &ldquo;Yes&rdquo; will automatically mark this task complete and advance your queue.
+            </p>
+          )}
         </div>
 
         <div>
@@ -140,7 +171,7 @@ export function WrapUpModal({
             htmlFor="wrap-note"
             className="mb-2 block text-[12px] font-medium uppercase tracking-[0.06em] text-[#8E8E93]"
           >
-            1-line wrap note
+            1-line wrap note / evidence path
           </label>
           <input
             id="wrap-note"
@@ -148,7 +179,7 @@ export function WrapUpModal({
             maxLength={500}
             value={wrapNote}
             onChange={(e) => setWrapNote(e.target.value)}
-            placeholder="What moved forward or where to pick up next?"
+            placeholder="File saved, pages locked, or exact next step…"
             className="oled-input"
           />
         </div>

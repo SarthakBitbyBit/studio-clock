@@ -16,20 +16,43 @@
     <meta name="apple-mobile-web-app-title" content="Studio Clock" />
     <meta
       name="description"
-      content="Offline-first, cross-device synced shift tracker for a writer-director and actor."
+      content="Offline-first, cross-device synced shift tracker for a writer-director and actor (Rust/WASM)."
     />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <link rel="apple-touch-icon" href="/pwa-192x192.png" />
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./pwa-192x192.png" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+
+    <link data-trunk rel="css" href="styles.css" />
+    <link data-trunk rel="copy-file" href="manifest.webmanifest" />
+    <link data-trunk rel="copy-file" href="sw.js" />
+    <link data-trunk rel="copy-file" href="firebase-config.js" />
+    <link data-trunk rel="copy-file" href="firebase-bridge.js" />
+    <link data-trunk rel="copy-file" href="public/icon.svg" />
+    <link data-trunk rel="copy-file" href="public/pwa-192x192.png" />
+    <link data-trunk rel="copy-file" href="public/pwa-512x512.png" />
+    <link data-trunk rel="rust" data-wasm-opt="z" />
+
     <title>Studio Clock</title>
+
+    <script src="./firebase-config.js"></script>
+    <script type="module" src="./firebase-bridge.js"></script>
+    <script>
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+    </script>
   </head>
-  <body class="bg-[#060608] text-white antialiased selection:bg-white/20 selection:text-white">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body>
+    <noscript>Studio Clock requires JavaScript and WebAssembly enabled.</noscript>
   </body>
 </html>

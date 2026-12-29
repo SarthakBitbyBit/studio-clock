@@ -1,4 +1,12 @@
-import { BarChart3, Calendar, LayoutGrid, MessageSquare, SlidersHorizontal } from 'lucide-react';
+import {
+  BarChart3,
+  Briefcase,
+  Calendar,
+  Compass,
+  LayoutGrid,
+  MessageSquare,
+  SlidersHorizontal,
+} from 'lucide-react';
 import type { SyncStatus, TabId } from '../types';
 
 interface NavShellProps {
@@ -6,13 +14,16 @@ interface NavShellProps {
   onSelectTab: (tab: TabId) => void;
   onOpenSettings: () => void;
   syncStatus: SyncStatus;
+  dueReviewCount?: number;
 }
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; Icon: typeof LayoutGrid }> = [
   { id: 'dashboard', label: 'Studio', Icon: LayoutGrid },
+  { id: 'roadmap', label: '104-Week Plan', Icon: Compass },
+  { id: 'review', label: 'Reviews', Icon: MessageSquare },
+  { id: 'hub', label: 'Career Hub', Icon: Briefcase },
   { id: 'calendar', label: 'History', Icon: Calendar },
   { id: 'stats', label: 'Stats', Icon: BarChart3 },
-  { id: 'review', label: 'Sunday Review', Icon: MessageSquare },
 ];
 
 export function NavShell({
@@ -20,6 +31,7 @@ export function NavShell({
   onSelectTab,
   onOpenSettings,
   syncStatus,
+  dueReviewCount = 0,
 }: NavShellProps) {
   const dotClass =
     syncStatus === 'synced'
@@ -55,7 +67,7 @@ export function NavShell({
           </svg>
         </button>
 
-        <nav className="flex flex-col items-center gap-3">
+        <nav className="flex flex-col items-center gap-2.5">
           {NAV_ITEMS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -67,13 +79,19 @@ export function NavShell({
                 aria-current={active ? 'page' : undefined}
                 title={label}
                 className={[
-                  'flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-150',
+                  'relative flex h-11 w-11 items-center justify-center rounded-2xl transition-all duration-150',
                   active
                     ? 'bg-white/[0.07] text-white'
                     : 'text-[#6E6E73] hover:bg-white/[0.04] hover:text-[#D1D1D6]',
                 ].join(' ')}
               >
-                <Icon className="h-[22px] w-[22px]" strokeWidth={active ? 2.1 : 1.75} />
+                <Icon className="h-[21px] w-[21px]" strokeWidth={active ? 2.1 : 1.75} />
+                {id === 'review' && dueReviewCount > 0 && (
+                  <span
+                    className="absolute right-2 top-2 h-2 w-2 rounded-full bg-white"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}
@@ -102,7 +120,7 @@ export function NavShell({
         aria-label="Primary navigation"
         className="safe-pb fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-[#060608]/95 backdrop-blur-md lg:hidden"
       >
-        <div className="mx-auto grid h-[64px] max-w-lg grid-cols-4 items-center px-2">
+        <div className="mx-auto grid h-[64px] max-w-lg grid-cols-6 items-center px-1">
           {NAV_ITEMS.map(({ id, label, Icon }) => {
             const active = activeTab === id;
             return (
@@ -113,11 +131,17 @@ export function NavShell({
                 aria-label={label}
                 aria-current={active ? 'page' : undefined}
                 className={[
-                  'flex h-full flex-col items-center justify-center transition-colors duration-150',
+                  'relative flex h-full flex-col items-center justify-center transition-colors duration-150',
                   active ? 'text-white' : 'text-[#6E6E73] hover:text-[#AEAEB2]',
                 ].join(' ')}
               >
-                <Icon className="h-[23px] w-[23px]" strokeWidth={active ? 2.15 : 1.75} />
+                <Icon className="h-[21px] w-[21px]" strokeWidth={active ? 2.15 : 1.75} />
+                {id === 'review' && dueReviewCount > 0 && (
+                  <span
+                    className="absolute right-3 top-3 h-1.5 w-1.5 rounded-full bg-white"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             );
           })}

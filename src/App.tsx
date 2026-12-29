@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Plus, SlidersHorizontal } from 'lucide-react';
 import { registerSW } from 'virtual:pwa-register';
 import { getMondayWeekKey } from './lib/date';
+import { getCurrentRoadmapWeek, getDueReviews } from './lib/roadmapEngine';
 import { useNow } from './hooks/useNow';
 import { useStudioStore } from './hooks/useStudioStore';
 import type {
@@ -23,8 +24,10 @@ import { SettingsModal } from './components/SettingsModal';
 import { ShiftEditModal } from './components/ShiftEditModal';
 import { WrapUpModal } from './components/WrapUpModal';
 import { CalendarView } from './views/CalendarView';
+import { CareerHubView } from './views/CareerHubView';
 import { DashboardView } from './views/DashboardView';
 import { ReviewView } from './views/ReviewView';
+import { RoadmapView } from './views/RoadmapView';
 import { StatsView } from './views/StatsView';
 
 const SYNC_LABELS: Record<SyncStatus, string> = {
@@ -36,9 +39,11 @@ const SYNC_LABELS: Record<SyncStatus, string> = {
 
 const TAB_TITLES: Record<TabId, string> = {
   dashboard: 'Studio',
+  roadmap: '104-Week Plan',
+  review: 'Reviews',
+  hub: 'Career Hub',
   calendar: 'History',
   stats: 'Stats',
-  review: 'Review',
 };
 
 export function App() {
@@ -47,6 +52,9 @@ export function App() {
   const nowMs = useNow(hasRunningShift);
 
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [hubSection, setHubSection] = useState<
+    'projects' | 'opportunities' | 'learning' | 'network' | 'finance'
+  >('projects');
   const [calendarJumpDate, setCalendarJumpDate] = useState<string | null>(null);
 
   // Modals state
@@ -63,7 +71,6 @@ export function App() {
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   const [manualShiftDate, setManualShiftDate] = useState<string | undefined>(undefined);
 
-  // Subtle PWA auto-update registration
   useEffect(() => {
     try {
       registerSW({ immediate: true });
@@ -82,6 +89,17 @@ export function App() {
       setClockInOpen(true);
     },
     [store.data.activeShift],
+  );
+
+  const handleStartTaskShift = useCallback(
+    async (deptId: DepartmentId, objective: string, roadmapTaskId: string) => {
+      if (store.data.activeShift) {
+        setWrapUpOpen(true);
+        return;
+      }
+      await store.startShift(deptId, objective, roadmapTaskId);
+    },
+    [store],
   );
 
   const handleSelectHeatmapDate = useCallback((dateKey: string) => {
@@ -113,6 +131,15 @@ export function App() {
 
   const weekKey = getMondayWeekKey(nowMs);
   const currentLock = store.data.weeklyLocks[weekKey];
+  const { week: currentRoadmapWeek } = getCurrentRoadmapWeek(nowMs);
+  const dueReviews = getDueReviews(
+    currentRoadmapWeek,
+    store.data.roadmapProgress[currentRoadmapWeek.weekKey],
+    store.data.dailyCheckIns,
+    store.data.reviews,
+    store.data.structuredReviews,
+    nowMs,
+  );
 
   const syncDotClass =
     store.syncStatus === 'synced'
@@ -128,11 +155,10 @@ export function App() {
         onSelectTab={setActiveTab}
         onOpenSettings={() => setSettingsOpen(true)}
         syncStatus={store.syncStatus}
+        dueReviewCount={dueReviews.pendingCount}
       />
 
-      {/* Main Content Container (offset for desktop slim rail & mobile bottom nav) */}
       <main className="mx-auto max-w-4xl px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:pb-14 lg:pl-[104px] lg:pr-8 lg:pt-10">
-        {/* Top Header */}
         <header className="mb-5 flex items-center justify-between gap-4 sm:mb-6">
           <div className="flex min-w-0 items-baseline gap-3">
             <h1 className="truncate text-[32px] font-extrabold leading-none tracking-[-0.035em] text-white sm:text-[36px]">
@@ -169,7 +195,6 @@ export function App() {
           </div>
         </header>
 
-        {/* Active Shift Live Stopwatch Banner */}
         {store.data.activeShift && (
           <ActiveShiftBanner
             shift={store.data.activeShift}
@@ -179,17 +204,27 @@ export function App() {
           />
         )}
 
-        {/* Active Tab View */}
         {activeTab === 'dashboard' && (
           <DashboardView
             data={store.data}
             nowMs={nowMs}
             onStartDepartmentShift={openClockIn}
+            onStartTaskShift={handleStartTaskShift}
+            onToggleRoadmapTask={store.toggleRoadmapTask}
+            onSkipRoadmapTask={store.skipRoadmapTask}
+            onSelectWeekTier={store.setWeekTier}
+            onCollapseWeekFallback={store.collapseWeekToFallback}
             onEditDepartmentTarget={(deptId) => setEditingDeptTarget(deptId)}
             onEditHoursCard={() => setHoursModalOpen(true)}
             onEditFridayLock={() => setFridayLockOpen(true)}
             onToggleFridayShipped={(wk) => void store.toggleWeeklyLockShipped(wk)}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenReview={() => setActiveTab('review')}
+            onOpenRoadmap={() => setActiveTab('roadmap')}
+            onOpenFinance={() => {
+              setHubSection('finance');
+              setActiveTab('hub');
+            }}
             onAddCustomMetric={() => {
               setEditingMetric(null);
               setMetricModalOpen(true);
@@ -199,6 +234,45 @@ export function App() {
               setMetricModalOpen(true);
             }}
             onSelectHeatmapDate={handleSelectHeatmapDate}
+          />
+        )}
+
+        {activeTab === 'roadmap' && (
+          <RoadmapView
+            roadmapProgress={store.data.roadmapProgress}
+            nowMs={nowMs}
+            hasActiveShift={Boolean(store.data.activeShift)}
+            onSelectTier={store.setWeekTier}
+            onSetLoadOverride={store.setWeekLoadOverride}
+            onToggleTask={store.toggleRoadmapTask}
+            onStartTaskShift={handleStartTaskShift}
+          />
+        )}
+
+        {activeTab === 'review' && (
+          <ReviewView
+            data={store.data}
+            nowMs={nowMs}
+            onSaveReview={store.saveReview}
+            onDeleteReview={store.deleteReview}
+            onSaveDailyCheckIn={store.saveDailyCheckIn}
+            onSaveStructuredReview={store.saveStructuredReview}
+            onSaveGateOutcome={store.saveWeekGateOutcome}
+          />
+        )}
+
+        {activeTab === 'hub' && (
+          <CareerHubView
+            key={hubSection}
+            data={store.data}
+            nowMs={nowMs}
+            initialSection={hubSection}
+            onSaveOpportunityStatus={store.saveOpportunityStatus}
+            onToggleResource={store.toggleCompletedResource}
+            onSaveContact={store.saveNetworkContact}
+            onDeleteContact={store.deleteNetworkContact}
+            onSaveFinanceEntry={store.saveFinanceEntry}
+            onDeleteFinanceEntry={store.deleteFinanceEntry}
           />
         )}
 
@@ -228,24 +302,14 @@ export function App() {
             onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
-
-        {activeTab === 'review' && (
-          <ReviewView
-            reviews={store.data.reviews}
-            nowMs={nowMs}
-            onSaveReview={store.saveReview}
-            onDeleteReview={store.deleteReview}
-          />
-        )}
       </main>
 
-      {/* Modals */}
       <ClockInModal
         open={clockInOpen}
         initialDepartmentId={clockInDept}
         hasActiveShift={Boolean(store.data.activeShift)}
         onClose={() => setClockInOpen(false)}
-        onStart={store.startShift}
+        onStart={(dept, obj) => store.startShift(dept, obj, null)}
       />
 
       <WrapUpModal
@@ -262,6 +326,8 @@ export function App() {
         open={fridayLockOpen}
         weekKey={weekKey}
         lock={currentLock}
+        suggestedTitle={currentRoadmapWeek.deliverable}
+        suggestedNote={currentRoadmapWeek.doneWhen}
         onClose={() => setFridayLockOpen(false)}
         onSave={store.saveWeeklyLock}
       />
