@@ -11,4 +11,5 @@ pub mod nav_shell;
 pub mod ring;
 pub mod settings_modal;
 pub mod shift_edit_modal;
+pub mod todays_mission_card;
 pub mod wrap_up_modal;

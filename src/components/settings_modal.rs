@@ -131,7 +131,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let reader_cb = reader_rc.clone();
             let on_import_pack = on_import_pack.clone();
             let status_msg = status_msg.clone();
-            let error_msg = error_msg.clone();
+            let error_msg_cb = error_msg.clone();
 
             let onload = Closure::once_into_js(move |_ev: Event| {
                 let text = reader_cb
@@ -147,7 +147,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             "Imported private roadmap pack ({wk_count} weeks) linked to your account."
                         )));
                     }
-                    Err(err) => error_msg.set(Some(err)),
+                    Err(err) => error_msg_cb.set(Some(err)),
                 }
             });
             reader_rc.set_onload(Some(onload.unchecked_ref()));
