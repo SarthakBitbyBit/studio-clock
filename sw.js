@@ -1,4 +1,4 @@
-const CACHE_NAME = "studio-clock-rust-v2";
+const CACHE_NAME = "studio-clock-rust-v3";
 const CORE_SHELL = [
   "./",
   "./index.html",

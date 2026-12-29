@@ -549,6 +549,14 @@ pub fn parse_backup_json(text: &str) -> Result<StudioBackupPayload, String> {
             .map(|v| v.is_array())
             .unwrap_or(false);
     if !looks_valid {
+        if obj.get("weeks").map(|v| v.is_array()).unwrap_or(false)
+            || obj.get("projects").map(|v| v.is_array()).unwrap_or(false)
+        {
+            return Err(
+                "That looks like a Private Roadmap Pack — use \"Import Pack JSON\" at the top of Settings."
+                    .to_string(),
+            );
+        }
         return Err("This file does not look like a Studio Clock backup.".to_string());
     }
 

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::JsCast;
-use web_sys::{FileReader, HtmlInputElement};
+use web_sys::{FileReader, HtmlInputElement, HtmlTextAreaElement};
 use yew::prelude::*;
 
 use crate::components::modal::Modal;
@@ -19,6 +19,8 @@ pub struct SettingsModalProps {
     pub firebase_configured: bool,
     pub local_draft_count: usize,
     pub roadmap_pack: Option<RoadmapPack>,
+    #[prop_or_default]
+    pub pack_sync_error: Option<String>,
     pub on_close: Callback<()>,
     pub on_save_goal_targets: Callback<(f64, DepartmentTargets)>,
     pub on_export_backup: Callback<()>,
@@ -39,6 +41,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
     let error_msg = use_state(|| None::<String>);
     let pending_import = use_state(|| None::<StudioBackupPayload>);
     let confirm_remove_pack = use_state(|| false);
+    let paste_open = use_state(|| false);
+    let paste_json = use_state(String::new);
 
     let settings_snapshot = props.settings.clone();
 
@@ -49,6 +53,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
         let error_msg = error_msg.clone();
         let pending_import = pending_import.clone();
         let confirm_remove_pack = confirm_remove_pack.clone();
+        let paste_open = paste_open.clone();
+        let paste_json = paste_json.clone();
 
         use_effect_with(props.open, move |open| {
             if *open {
@@ -58,6 +64,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                 error_msg.set(None);
                 pending_import.set(None);
                 confirm_remove_pack.set(false);
+                paste_open.set(false);
+                paste_json.set(String::new());
             }
             || ()
         });
@@ -108,21 +116,24 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let input: HtmlInputElement = e.target_unchecked_into();
             let Some(files) = input.files() else { return };
             let Some(file) = files.get(0) else { return };
-            input.set_value("");
+            let fname = file.name();
             error_msg.set(None);
-            status_msg.set(None);
+            status_msg.set(Some(format!("Reading {fname}...")));
 
             let Ok(reader) = FileReader::new() else {
                 error_msg.set(Some("Could not initialize file reader.".to_string()));
+                status_msg.set(None);
                 return;
             };
             let reader_rc = Rc::new(reader);
             let reader_cb = reader_rc.clone();
             let on_import_pack = on_import_pack.clone();
-            let status_msg = status_msg.clone();
+            let status_cb = status_msg.clone();
             let error_msg_cb = error_msg.clone();
+            let input_clear = input.clone();
 
             let onload = Closure::once_into_js(move |_ev: Event| {
+                input_clear.set_value("");
                 let text = reader_cb
                     .result()
                     .ok()
@@ -132,16 +143,69 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                     Ok(pack) => {
                         let wk_count = pack.weeks.len();
                         on_import_pack.emit(pack);
-                        status_msg.set(Some(format!(
+                        status_cb.set(Some(format!(
                             "Imported private roadmap pack ({wk_count} weeks) linked to your account."
                         )));
                     }
-                    Err(err) => error_msg_cb.set(Some(err)),
+                    Err(err) => {
+                        status_cb.set(None);
+                        error_msg_cb.set(Some(err));
+                    }
                 }
             });
+
+            let error_on_read = error_msg.clone();
+            let status_on_err = status_msg.clone();
+            let input_err_clear = input.clone();
+            let onerror = Closure::once_into_js(move |_ev: Event| {
+                input_err_clear.set_value("");
+                status_on_err.set(None);
+                error_on_read.set(Some("Browser could not read the selected file.".to_string()));
+            });
+
             reader_rc.set_onload(Some(onload.unchecked_ref()));
+            reader_rc.set_onerror(Some(onerror.unchecked_ref()));
             if reader_rc.read_as_text(&file).is_err() {
+                input.set_value("");
+                status_msg.set(None);
                 error_msg.set(Some("Failed to read roadmap file.".to_string()));
+            }
+        })
+    };
+
+    let on_toggle_paste = {
+        let paste_open = paste_open.clone();
+        Callback::from(move |_: MouseEvent| paste_open.set(!*paste_open))
+    };
+
+    let on_paste_input = {
+        let paste_json = paste_json.clone();
+        Callback::from(move |e: InputEvent| {
+            let el: HtmlTextAreaElement = e.target_unchecked_into();
+            paste_json.set(el.value());
+        })
+    };
+
+    let on_import_pasted = {
+        let paste_json = paste_json.clone();
+        let paste_open = paste_open.clone();
+        let on_import_pack = props.on_import_roadmap_pack.clone();
+        let status_msg = status_msg.clone();
+        let error_msg = error_msg.clone();
+        Callback::from(move |_: MouseEvent| {
+            error_msg.set(None);
+            status_msg.set(None);
+            match parse_roadmap_pack_json(&paste_json) {
+                Ok(pack) => {
+                    let wk_count = pack.weeks.len();
+                    on_import_pack.emit(pack);
+                    paste_json.set(String::new());
+                    paste_open.set(false);
+                    status_msg.set(Some(format!(
+                        "Imported private roadmap pack ({wk_count} weeks) linked to your account."
+                    )));
+                }
+                Err(err) => error_msg.set(Some(err)),
             }
         })
     };
@@ -187,11 +251,12 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let input: HtmlInputElement = e.target_unchecked_into();
             let Some(files) = input.files() else { return };
             let Some(file) = files.get(0) else { return };
-            input.set_value("");
+            let fname = file.name();
             error_msg.set(None);
-            status_msg.set(None);
+            status_msg.set(Some(format!("Reading {fname}...")));
 
             let Ok(reader) = FileReader::new() else {
+                status_msg.set(None);
                 error_msg.set(Some("Could not initialize file reader.".to_string()));
                 return;
             };
@@ -199,8 +264,12 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let reader_for_cb = reader_rc.clone();
             let pending_import = pending_import.clone();
             let error_msg_cb = error_msg.clone();
+            let status_cb = status_msg.clone();
+            let input_clear = input.clone();
 
             let onload = Closure::once_into_js(move |_ev: Event| {
+                input_clear.set_value("");
+                status_cb.set(None);
                 let text = reader_for_cb
                     .result()
                     .ok()
@@ -211,8 +280,21 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                     Err(err) => error_msg_cb.set(Some(err)),
                 }
             });
+
+            let error_on_read = error_msg.clone();
+            let status_on_err = status_msg.clone();
+            let input_err_clear = input.clone();
+            let onerror = Closure::once_into_js(move |_ev: Event| {
+                input_err_clear.set_value("");
+                status_on_err.set(None);
+                error_on_read.set(Some("Browser could not read the selected file.".to_string()));
+            });
+
             reader_rc.set_onload(Some(onload.unchecked_ref()));
+            reader_rc.set_onerror(Some(onerror.unchecked_ref()));
             if reader_rc.read_as_text(&file).is_err() {
+                input.set_value("");
+                status_msg.set(None);
                 error_msg.set(Some("Failed to read backup file.".to_string()));
             }
         })
@@ -305,10 +387,20 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                         {"Your personal 104-week tasks and Career Hub data are stored exclusively under your Google account in Firestore (never shipped inside the public site)."}
                     </p>
                     <div class="btn-group">
-                        <label r#for="roadmap-pack-file" class="oled-btn-primary compact" style="cursor:pointer;">
+                        <span class="oled-btn-primary compact file-btn-wrap">
                             { icons::upload(14) }
                             {if props.roadmap_pack.is_some() { "Replace Pack JSON" } else { "Import Pack JSON" }}
-                        </label>
+                            <input
+                                r#type="file"
+                                accept=".json,application/json"
+                                class="file-btn-input"
+                                aria-label="Import Private Roadmap Pack JSON"
+                                onchange={on_pack_file_change}
+                            />
+                        </span>
+                        <button r#type="button" class="oled-btn-secondary compact" onclick={on_toggle_paste}>
+                            {if *paste_open { "Close Paste" } else { "Paste JSON" }}
+                        </button>
                         {if props.roadmap_pack.is_some() {
                             html! {
                                 <>
@@ -326,14 +418,37 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             html! {}
                         }}
                     </div>
-                    <input
-                        id="roadmap-pack-file"
-                        r#type="file"
-                        accept="application/json,.json"
-                        class="sr-only"
-                        onchange={on_pack_file_change}
-                    />
-                    {if let Some(ref err) = *error_msg {
+
+                    {if *paste_open {
+                        html! {
+                            <div class="form-stack tight" style="margin-top:12px;">
+                                <textarea
+                                    rows="4"
+                                    class="oled-input"
+                                    style="font-size:12px;"
+                                    placeholder="Paste the full contents of private/my-roadmap-pack.json here..."
+                                    value={(*paste_json).clone()}
+                                    oninput={on_paste_input}
+                                />
+                                <div style="display:flex;justify-content:flex-end;">
+                                    <button
+                                        r#type="button"
+                                        class="oled-btn-primary compact"
+                                        disabled={paste_json.trim().is_empty()}
+                                        onclick={on_import_pasted}
+                                    >
+                                        {"Load Pasted JSON"}
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    } else {
+                        html! {}
+                    }}
+
+                    {if let Some(ref sync_err) = props.pack_sync_error {
+                        html! { <p class="notice-box strong" style="margin-top:10px;" role="status">{ sync_err }</p> }
+                    } else if let Some(ref err) = *error_msg {
                         html! { <p class="notice-box strong" style="margin-top:10px;" role="status">{ err }</p> }
                     } else if let Some(ref ok) = *status_msg {
                         html! { <p class="notice-box" style="margin-top:10px;" role="status">{ ok }</p> }
@@ -426,17 +541,17 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             { icons::download(16) }
                             {"Export JSON"}
                         </button>
-                        <label r#for="backup-import-file" class="oled-btn-secondary" style="width:100%;cursor:pointer;">
+                        <span class="oled-btn-secondary file-btn-wrap" style="width:100%;">
                             { icons::upload(16) }
                             {"Import JSON"}
-                        </label>
-                        <input
-                            id="backup-import-file"
-                            r#type="file"
-                            accept="application/json,.json"
-                            class="sr-only"
-                            onchange={on_file_change}
-                        />
+                            <input
+                                r#type="file"
+                                accept=".json,application/json"
+                                class="file-btn-input"
+                                aria-label="Import Backup JSON"
+                                onchange={on_file_change}
+                            />
+                        </span>
                     </div>
 
                     {if let Some(ref payload) = *pending_import {

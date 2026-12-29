@@ -410,6 +410,7 @@ pub fn app() -> Html {
         }
     });
     let auth_error = use_state(|| None::<String>);
+    let pack_sync_error = use_state(|| None::<String>);
     let is_online = use_state(firebase::is_online);
     let has_pending_writes = use_state(|| false);
     let local_draft_count = use_state(|| 0usize);
@@ -879,6 +880,7 @@ pub fn app() -> Html {
         let roadmap_pack = roadmap_pack.clone();
         let roadmap_pack_ref = roadmap_pack_ref.clone();
         let user_ref = user_ref.clone();
+        let pack_sync_error = pack_sync_error.clone();
         Callback::from(move |raw_pack: RoadmapPack| {
             let mut clean = sanitize_roadmap_pack(raw_pack);
             let current_user = user_ref.borrow().clone();
@@ -887,6 +889,7 @@ pub fn app() -> Html {
                     clean.owner_email = truncate_chars(&u.email, 200);
                 }
             }
+            pack_sync_error.set(None);
             save_roadmap_pack_local(Some(&clean));
             *roadmap_pack_ref.borrow_mut() = Some(clean.clone());
             roadmap_pack.set(Some(clean.clone()));
@@ -902,12 +905,19 @@ pub fn app() -> Html {
                         updated_at: now_ms(),
                     };
                     let uid = u.uid;
+                    let pack_sync_error = pack_sync_error.clone();
                     spawn_local(async move {
-                        let _ = firebase::set_doc(
+                        match firebase::set_doc(
                             &["users", &uid, "careerState", "roadmapPack"],
                             &doc,
                         )
-                        .await;
+                        .await
+                        {
+                            Ok(()) => pack_sync_error.set(None),
+                            Err(err) => pack_sync_error.set(Some(format!(
+                                "Cloud sync failed: {err} — make sure you ran `firebase deploy --only firestore:rules`."
+                            ))),
+                        }
                     });
                 }
             }
@@ -2259,6 +2269,7 @@ pub fn app() -> Html {
                 firebase_configured={firebase_configured}
                 local_draft_count={*local_draft_count}
                 roadmap_pack={(*roadmap_pack).clone()}
+                pack_sync_error={(*pack_sync_error).clone()}
                 on_close={{
                     let s = settings_open.clone();
                     Callback::from(move |_: ()| s.set(false))
