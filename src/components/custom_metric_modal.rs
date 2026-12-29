@@ -223,7 +223,7 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
 
                         <div class="form-grid-adjust">
                             <input
-                                r#type="number"
+                                type="number"
                                 step="any"
                                 inputmode="decimal"
                                 class="oled-input tabular-nums"
@@ -231,10 +231,10 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                                 value={(*delta_str).clone()}
                                 oninput={on_delta}
                             />
-                            <button r#type="button" class="adjust-btn" aria-label="Subtract amount" onclick={on_sub}>
+                            <button type="button" class="adjust-btn" aria-label="Subtract amount" onclick={on_sub}>
                                 { icons::minus(16, 2.0) }
                             </button>
-                            <button r#type="button" class="adjust-btn primary" aria-label="Add amount" onclick={on_add}>
+                            <button type="button" class="adjust-btn primary" aria-label="Add amount" onclick={on_add}>
                                 { icons::plus(16, 2.4) }
                             </button>
                         </div>
@@ -247,7 +247,7 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                                     on_adjust.emit((mid.clone(), step));
                                 });
                                 html! {
-                                    <button r#type="button" class="oled-btn-secondary compact tabular-nums" {onclick}>
+                                    <button type="button" class="oled-btn-secondary compact tabular-nums" {onclick}>
                                         { format!("+{step}") }
                                     </button>
                                 }
@@ -255,15 +255,15 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                         </div>
 
                         <div class="modal-footer-border">
-                            <button r#type="button" class="oled-btn-ghost" onclick={on_delete}>
+                            <button type="button" class="oled-btn-ghost" onclick={on_delete}>
                                 { icons::trash(14) }
                                 {if *confirm_delete { "Confirm delete" } else { "Delete" }}
                             </button>
                             <div class="btn-group">
-                                <button r#type="button" class="oled-btn-secondary compact" onclick={on_edit_toggle}>
+                                <button type="button" class="oled-btn-secondary compact" onclick={on_edit_toggle}>
                                     {"Edit details"}
                                 </button>
-                                <button r#type="button" class="oled-btn-primary compact" onclick={on_done}>
+                                <button type="button" class="oled-btn-primary compact" onclick={on_done}>
                                     {"Done"}
                                 </button>
                             </div>
@@ -316,7 +316,7 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                                                 dept_str.set(p_dept.as_str().to_string());
                                             });
                                             html! {
-                                                <button r#type="button" class="preset-pill" {onclick}>
+                                                <button type="button" class="preset-pill" {onclick}>
                                                     { p_name }
                                                 </button>
                                             }
@@ -329,10 +329,10 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                         }}
 
                         <div>
-                            <label class="field-label" r#for="metric-name">{"Name"}</label>
+                            <label class="field-label" for="metric-name">{"Name"}</label>
                             <input
                                 id="metric-name"
-                                r#type="text"
+                                type="text"
                                 class="oled-input"
                                 required={true}
                                 maxlength="80"
@@ -344,10 +344,10 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
 
                         <div class="form-grid-2">
                             <div>
-                                <label class="field-label" r#for="metric-unit">{"Unit"}</label>
+                                <label class="field-label" for="metric-unit">{"Unit"}</label>
                                 <input
                                     id="metric-unit"
-                                    r#type="text"
+                                    type="text"
                                     class="oled-input"
                                     maxlength="32"
                                     placeholder="pages"
@@ -356,10 +356,10 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                                 />
                             </div>
                             <div>
-                                <label class="field-label" r#for="metric-value">{"Current value"}</label>
+                                <label class="field-label" for="metric-value">{"Current value"}</label>
                                 <input
                                     id="metric-value"
-                                    r#type="number"
+                                    type="number"
                                     step="any"
                                     inputmode="decimal"
                                     class="oled-input tabular-nums"
@@ -370,7 +370,7 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                         </div>
 
                         <div>
-                            <label class="field-label" r#for="metric-dept">{"Default department (optional)"}</label>
+                            <label class="field-label" for="metric-dept">{"Default department (optional)"}</label>
                             <select
                                 id="metric-dept"
                                 class="oled-input"
@@ -390,7 +390,7 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                         <div class="modal-footer">
                             {if is_editing {
                                 html! {
-                                    <button r#type="button" class="oled-btn-ghost" onclick={on_delete}>
+                                    <button type="button" class="oled-btn-ghost" onclick={on_delete}>
                                         { icons::trash(14) }
                                         {if *confirm_delete { "Confirm delete" } else { "Delete" }}
                                     </button>
@@ -400,11 +400,11 @@ pub fn custom_metric_modal(props: &CustomMetricModalProps) -> Html {
                             }}
 
                             <div class="btn-group">
-                                <button r#type="button" class="oled-btn-secondary" onclick={on_done}>
+                                <button type="button" class="oled-btn-secondary" onclick={on_done}>
                                     {"Cancel"}
                                 </button>
                                 <button
-                                    r#type="submit"
+                                    type="submit"
                                     class="oled-btn-primary"
                                     disabled={name.trim().is_empty()}
                                 >

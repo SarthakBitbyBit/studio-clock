@@ -120,10 +120,10 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
         >
             <form class="form-stack tight" onsubmit={on_submit}>
                 <div>
-                    <label class="field-label" r#for="friday-lock-title">{"Weekly Deliverable"}</label>
+                    <label class="field-label" for="friday-lock-title">{"Weekly Deliverable"}</label>
                     <input
                         id="friday-lock-title"
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         maxlength="160"
                         placeholder="e.g., Lock Act II outline"
@@ -133,7 +133,7 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
                 </div>
 
                 <div>
-                    <label class="field-label" r#for="friday-lock-note">{"Definition of Done (optional)"}</label>
+                    <label class="field-label" for="friday-lock-note">{"Definition of Done (optional)"}</label>
                     <textarea
                         id="friday-lock-note"
                         rows="3"
@@ -146,7 +146,7 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
                 </div>
 
                 <button
-                    r#type="button"
+                    type="button"
                     class={classes!("option-row", (*shipped).then_some("selected"))}
                     onclick={on_toggle_shipped}
                 >
@@ -159,10 +159,10 @@ pub fn friday_lock_modal(props: &FridayLockModalProps) -> Html {
                 </button>
 
                 <div class="modal-footer end" style="padding-top:8px;">
-                    <button r#type="button" class="oled-btn-secondary" onclick={on_cancel}>
+                    <button type="button" class="oled-btn-secondary" onclick={on_cancel}>
                         {"Cancel"}
                     </button>
-                    <button r#type="submit" class="oled-btn-primary">
+                    <button type="submit" class="oled-btn-primary">
                         {"Save Lock"}
                     </button>
                 </div>

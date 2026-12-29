@@ -503,10 +503,10 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                     </span>
                 </div>
                 <div class="btn-group">
-                    <button r#type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_toggle_monthly}>
+                    <button type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_toggle_monthly}>
                         { format!("{} Monthly 9-Q", if *show_monthly { "Hide" } else { "Open" }) }
                     </button>
-                    <button r#type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_toggle_q}>
+                    <button type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_toggle_q}>
                         { format!("{} {curr_quarter} Scorecard", if *show_quarterly { "Hide" } else { "Open" }) }
                     </button>
                 </div>
@@ -541,12 +541,12 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
 
                 <form class="form-stack tight" onsubmit={on_daily_submit}>
                     <div>
-                        <label r#for="daily-target" class="fw-600" style="display:block;margin-bottom:4px;font-size:12px;">
+                        <label for="daily-target" class="fw-600" style="display:block;margin-bottom:4px;font-size:12px;">
                             {"Today's Priority Target"}
                         </label>
                         <input
                             id="daily-target"
-                            r#type="text"
+                            type="text"
                             class="oled-input"
                             maxlength="240"
                             value={(*daily_target).clone()}
@@ -563,7 +563,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                     <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
                         <label class="checkbox-row" style="margin:0;color:#fff;font-size:13px;">
                             <input
-                                r#type="checkbox"
+                                type="checkbox"
                                 checked={*daily_completed}
                                 onchange={{
                                     let s = daily_completed.clone();
@@ -584,7 +584,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                 let onclick = Callback::from(move |_: MouseEvent| s.set(lvl.to_string()));
                                 html! {
                                     <button
-                                        r#type="button"
+                                        type="button"
                                         class={classes!("pill-filter-btn", active.then_some("active"))}
                                         style="text-transform:capitalize;font-size:11.5px;"
                                         {onclick}
@@ -615,7 +615,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                         <span class="text-soft" style="font-size:12px;">
                             { daily_msg.as_deref().unwrap_or("") }
                         </span>
-                        <button r#type="submit" class="oled-btn-primary compact">{"Save Daily Review"}</button>
+                        <button type="submit" class="oled-btn-primary compact">{"Save Daily Review"}</button>
                     </div>
                 </form>
             </section>
@@ -671,14 +671,14 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                         let s = gate_outcome.clone();
                                         let onclick = Callback::from(move |_: MouseEvent| s.set(st.to_string()));
                                         html! {
-                                            <button r#type="button" class={classes!("seg-btn", active.then_some("active"))} style="text-transform:capitalize;" {onclick}>
+                                            <button type="button" class={classes!("seg-btn", active.then_some("active"))} style="text-transform:capitalize;" {onclick}>
                                                 { st }
                                             </button>
                                         }
                                     })}
                                 </div>
                                 <input
-                                    r#type="text"
+                                    type="text"
                                     class="oled-input"
                                     maxlength="300"
                                     placeholder="Evidence link / decision note…"
@@ -695,7 +695,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                     <span class="text-soft" style="font-size:12px;">
                                         { gate_msg.as_deref().unwrap_or("") }
                                     </span>
-                                    <button r#type="submit" class="oled-btn-primary compact">{"Sign Gate Decision"}</button>
+                                    <button type="submit" class="oled-btn-primary compact">{"Sign Gate Decision"}</button>
                                 </div>
                             </form>
                         </section>
@@ -728,7 +728,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                 html! {
                                     <div key={qid}>
                                         <label class="fw-600" style="display:block;margin-bottom:4px;font-size:12px;">{ qlabel }</label>
-                                        <input r#type="text" class="oled-input" maxlength="1500" value={val} {oninput} />
+                                        <input type="text" class="oled-input" maxlength="1500" value={val} {oninput} />
                                     </div>
                                 }
                             })}
@@ -736,7 +736,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                 <span class="text-soft" style="font-size:12px;">
                                     { monthly_msg.as_deref().unwrap_or("") }
                                 </span>
-                                <button r#type="submit" class="oled-btn-primary compact">{"Save Monthly Audit"}</button>
+                                <button type="submit" class="oled-btn-primary compact">{"Save Monthly Audit"}</button>
                             </div>
                         </form>
                     </section>
@@ -760,19 +760,19 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                             html! {}
                         }}
                         <form class="form-stack tight" onsubmit={on_quarterly_submit}>
-                            <input r#type="text" class="oled-input" placeholder="Portfolio evidence gained" value={(*q_portfolio).clone()} oninput={{
+                            <input type="text" class="oled-input" placeholder="Portfolio evidence gained" value={(*q_portfolio).clone()} oninput={{
                                 let s = q_portfolio.clone();
                                 Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                             }} />
-                            <input r#type="text" class="oled-input" placeholder="Writing evidence (scripts locked, pages drafted)" value={(*q_writing).clone()} oninput={{
+                            <input type="text" class="oled-input" placeholder="Writing evidence (scripts locked, pages drafted)" value={(*q_writing).clone()} oninput={{
                                 let s = q_writing.clone();
                                 Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                             }} />
-                            <input r#type="text" class="oled-input" placeholder="Directing / Production evidence" value={(*q_directing).clone()} oninput={{
+                            <input type="text" class="oled-input" placeholder="Directing / Production evidence" value={(*q_directing).clone()} oninput={{
                                 let s = q_directing.clone();
                                 Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                             }} />
-                            <input r#type="text" class="oled-input" placeholder="CSE grades, sleep, rest days & MOSAIC check" value={(*q_sustain).clone()} oninput={{
+                            <input type="text" class="oled-input" placeholder="CSE grades, sleep, rest days & MOSAIC check" value={(*q_sustain).clone()} oninput={{
                                 let s = q_sustain.clone();
                                 Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                             }} />
@@ -780,7 +780,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                 <span class="text-soft" style="font-size:12px;">
                                     { q_msg.as_deref().unwrap_or("") }
                                 </span>
-                                <button r#type="submit" class="oled-btn-primary compact">
+                                <button type="submit" class="oled-btn-primary compact">
                                     { format!("Save {curr_quarter} Scorecard") }
                                 </button>
                             </div>
@@ -811,7 +811,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                     </div>
                     {if *week_key != current_week_key {
                         html! {
-                            <button r#type="button" class="oled-btn-ghost" onclick={on_reset_week}>
+                            <button type="button" class="oled-btn-ghost" onclick={on_reset_week}>
                                 {"Back to this week"}
                             </button>
                         }
@@ -822,7 +822,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
 
                 <form class="form-stack tight" onsubmit={on_weekly_submit}>
                     <div>
-                        <label r#for="review-shipped" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
+                        <label for="review-shipped" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
                             {"1. What shipped?"}
                         </label>
                         <textarea
@@ -839,7 +839,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                         />
                     </div>
                     <div>
-                        <label r#for="review-stalled" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
+                        <label for="review-stalled" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
                             {"2. Where did I stall?"}
                         </label>
                         <textarea
@@ -856,12 +856,12 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                         />
                     </div>
                     <div>
-                        <label r#for="review-next-lock" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
+                        <label for="review-next-lock" class="fw-600" style="display:block;margin-bottom:6px;font-size:13px;">
                             {"3. Next week's Friday Lock"}
                         </label>
                         <input
                             id="review-next-lock"
-                            r#type="text"
+                            type="text"
                             class="oled-input"
                             maxlength="240"
                             placeholder="One crisp deliverable due next Friday"
@@ -873,7 +873,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                         />
                         <label class="checkbox-row">
                             <input
-                                r#type="checkbox"
+                                type="checkbox"
                                 checked={*sync_next_lock}
                                 onchange={{
                                     let s = sync_next_lock.clone();
@@ -887,7 +887,7 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                         <span class="text-soft" style="font-size:12.5px;" role="status">
                             { saved_msg.as_deref().unwrap_or("") }
                         </span>
-                        <button r#type="submit" class="oled-btn-primary" disabled={!can_weekly_submit}>
+                        <button type="submit" class="oled-btn-primary" disabled={!can_weekly_submit}>
                             {if existing_current.is_some() && *week_key == current_week_key { "Update Review" } else { "Save Review" }}
                         </button>
                     </div>
@@ -985,8 +985,8 @@ pub fn review_view(props: &ReviewViewProps) -> Html {
                                                 { format!("Week of {}", format_week_label(&review.week_key)) }
                                             </h4>
                                             <div class="btn-group" style="gap:4px;">
-                                                <button r#type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_edit}>{"Edit"}</button>
-                                                <button r#type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_del}>
+                                                <button type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_edit}>{"Edit"}</button>
+                                                <button type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_del}>
                                                     { icons::trash(14) }
                                                     {if is_confirming { "Confirm" } else { "Delete" }}
                                                 </button>

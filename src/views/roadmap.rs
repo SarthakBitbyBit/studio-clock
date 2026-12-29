@@ -88,7 +88,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                 <p class="muted" style="max-width:420px;margin:8px auto 20px;font-size:13.5px;line-height:1.5;">
                     {"Your roadmap tasks are private to your Google account and never baked into the public site. Sign in or import your private roadmap JSON file from Settings."}
                 </p>
-                <button r#type="button" class="oled-btn-primary" onclick={on_open}>
+                <button type="button" class="oled-btn-primary" onclick={on_open}>
                     { icons::upload(15) }
                     {"Open Settings & Import JSON"}
                 </button>
@@ -172,7 +172,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                             { format!("{} private weeks loaded · synced exclusively to your Google account", weeks.len()) }
                         </p>
                     </div>
-                    <button r#type="button" class="oled-btn-secondary compact" onclick={on_jump_current}>
+                    <button type="button" class="oled-btn-secondary compact" onclick={on_jump_current}>
                         { jump_label }
                     </button>
                 </div>
@@ -191,7 +191,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                         };
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class={classes!("pill-filter-btn", active.then_some("active"))}
                                 {onclick}
                             >
@@ -204,7 +204,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                 <div class="search-wrap">
                     <span class="search-icon">{ icons::search(16) }</span>
                     <input
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         placeholder="Search weeks, tasks, tags (RASM, FYEO, IFP, FEATURE)…"
                         value={(*search).clone()}
@@ -248,7 +248,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
 
                     html! {
                         <article key={week.week_key.clone()} class={classes!("bento-card", "week-card", is_current.then_some("current"))}>
-                            <button r#type="button" class="week-card-head" onclick={toggle_expand}>
+                            <button type="button" class="week-card-head" onclick={toggle_expand}>
                                 <div style="min-width:0;flex:1;">
                                     <div class="badge-row" style="gap:6px;font-size:11px;">
                                         <span class={classes!("tag-badge", is_current.then_some("inverted"))}>{ wk_badge }</span>
@@ -320,7 +320,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                                     let onclick = Callback::from(move |_: MouseEvent| cb.emit((wk.clone(), tier)));
                                                     html! {
                                                         <button
-                                                            r#type="button"
+                                                            type="button"
                                                             class={classes!("pill-filter-btn", active.then_some("active"))}
                                                             style="font-size:11px;padding:4px 10px;"
                                                             {onclick}
@@ -332,7 +332,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                             </div>
 
                                             <div class="btn-group">
-                                                <label r#for={load_sel_id.clone()} class="muted" style="font-size:11.5px;">
+                                                <label for={load_sel_id.clone()} class="muted" style="font-size:11.5px;">
                                                     {"Semester override:"}
                                                 </label>
                                                 <select
@@ -386,7 +386,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                                     <div key={task.id.clone()} class="queue-row">
                                                         <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;">
                                                             <button
-                                                                r#type="button"
+                                                                type="button"
                                                                 class={classes!("queue-check-btn", checked.then_some("checked"))}
                                                                 onclick={on_toggle}
                                                             >
@@ -421,7 +421,7 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                                         </div>
 
                                                         <button
-                                                            r#type="button"
+                                                            type="button"
                                                             class="oled-btn-secondary compact"
                                                             disabled={props.has_active_shift}
                                                             onclick={on_start}

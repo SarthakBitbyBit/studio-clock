@@ -35,6 +35,8 @@ pub struct SettingsModalProps {
 
 #[function_component(SettingsModal)]
 pub fn settings_modal(props: &SettingsModalProps) -> Html {
+    let pack_file_ref = use_node_ref();
+    let backup_file_ref = use_node_ref();
     let goal_str = use_state(|| format!("{}", props.settings.weekly_goal_hours));
     let targets = use_state(|| props.settings.department_targets);
     let status_msg = use_state(|| None::<String>);
@@ -55,6 +57,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
         let confirm_remove_pack = confirm_remove_pack.clone();
         let paste_open = paste_open.clone();
         let paste_json = paste_json.clone();
+        let pack_file_ref = pack_file_ref.clone();
+        let backup_file_ref = backup_file_ref.clone();
 
         use_effect_with(props.open, move |open| {
             if *open {
@@ -66,6 +70,13 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                 confirm_remove_pack.set(false);
                 paste_open.set(false);
                 paste_json.set(String::new());
+                for node in [&pack_file_ref, &backup_file_ref] {
+                    if let Some(el) = node.cast::<HtmlInputElement>() {
+                        el.set_type("file");
+                        el.set_accept(".json,application/json");
+                        el.set_class_name("file-btn-input");
+                    }
+                }
             }
             || ()
         });
@@ -391,24 +402,25 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             { icons::upload(14) }
                             {if props.roadmap_pack.is_some() { "Replace Pack JSON" } else { "Import Pack JSON" }}
                             <input
-                                r#type="file"
+                                ref={pack_file_ref}
+                                type="file"
                                 accept=".json,application/json"
                                 class="file-btn-input"
                                 aria-label="Import Private Roadmap Pack JSON"
                                 onchange={on_pack_file_change}
                             />
                         </span>
-                        <button r#type="button" class="oled-btn-secondary compact" onclick={on_toggle_paste}>
+                        <button type="button" class="oled-btn-secondary compact" onclick={on_toggle_paste}>
                             {if *paste_open { "Close Paste" } else { "Paste JSON" }}
                         </button>
                         {if props.roadmap_pack.is_some() {
                             html! {
                                 <>
-                                    <button r#type="button" class="oled-btn-secondary compact" onclick={on_export_pack}>
+                                    <button type="button" class="oled-btn-secondary compact" onclick={on_export_pack}>
                                         { icons::download(14) }
                                         {"Export"}
                                     </button>
-                                    <button r#type="button" class="oled-btn-ghost" style="font-size:12px;" onclick={on_remove_pack}>
+                                    <button type="button" class="oled-btn-ghost" style="font-size:12px;" onclick={on_remove_pack}>
                                         { icons::trash(13) }
                                         {if *confirm_remove_pack { "Confirm remove" } else { "Remove" }}
                                     </button>
@@ -432,7 +444,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                 />
                                 <div style="display:flex;justify-content:flex-end;">
                                     <button
-                                        r#type="button"
+                                        type="button"
                                         class="oled-btn-primary compact"
                                         disabled={paste_json.trim().is_empty()}
                                         onclick={on_import_pasted}
@@ -459,11 +471,11 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
 
                 <form class="form-stack tight section-divider" onsubmit={on_save}>
                     <div>
-                        <label class="field-label" r#for="settings-goal">{"Weekly Hour Goal"}</label>
+                        <label class="field-label" for="settings-goal">{"Weekly Hour Goal"}</label>
                         <div style="display:flex;align-items:center;gap:10px;">
                             <input
                                 id="settings-goal"
-                                r#type="number"
+                                type="number"
                                 step="0.5"
                                 min="0.5"
                                 max="168"
@@ -502,7 +514,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                 html! {
                                     <div class="target-input-card">
                                         <label
-                                            r#for={input_id.clone()}
+                                            for={input_id.clone()}
                                             class="muted truncate"
                                             style="display:block;font-size:12px;"
                                         >
@@ -511,7 +523,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                         <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
                                             <input
                                                 id={input_id}
-                                                r#type="number"
+                                                type="number"
                                                 min="0"
                                                 max="100"
                                                 step="1"
@@ -529,7 +541,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                     </div>
 
                     <div style="display:flex;justify-content:flex-end;">
-                        <button r#type="submit" class="oled-btn-primary">{"Save Targets"}</button>
+                        <button type="submit" class="oled-btn-primary">{"Save Targets"}</button>
                     </div>
                 </form>
 
@@ -537,7 +549,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                 <div class="section-divider">
                     <span class="field-label">{"Backup & Restore"}</span>
                     <div class="form-grid-2">
-                        <button r#type="button" class="oled-btn-secondary" style="width:100%;" onclick={on_export}>
+                        <button type="button" class="oled-btn-secondary" style="width:100%;" onclick={on_export}>
                             { icons::download(16) }
                             {"Export JSON"}
                         </button>
@@ -545,7 +557,8 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             { icons::upload(16) }
                             {"Import JSON"}
                             <input
-                                r#type="file"
+                                ref={backup_file_ref}
+                                type="file"
                                 accept=".json,application/json"
                                 class="file-btn-input"
                                 aria-label="Import Backup JSON"
@@ -567,13 +580,13 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                     {" contacts."}
                                 </p>
                                 <div class="btn-group" style="margin-top:12px;">
-                                    <button r#type="button" class="oled-btn-primary compact" onclick={on_confirm_merge}>
+                                    <button type="button" class="oled-btn-primary compact" onclick={on_confirm_merge}>
                                         {"Merge"}
                                     </button>
-                                    <button r#type="button" class="oled-btn-secondary compact" onclick={on_confirm_replace}>
+                                    <button type="button" class="oled-btn-secondary compact" onclick={on_confirm_replace}>
                                         {"Replace all"}
                                     </button>
-                                    <button r#type="button" class="oled-btn-ghost" onclick={on_cancel_import}>
+                                    <button type="button" class="oled-btn-ghost" onclick={on_cancel_import}>
                                         {"Cancel"}
                                     </button>
                                 </div>
@@ -600,7 +613,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                         <div class="fw-600 truncate" style="font-size:14px;">{ name }</div>
                                         <div class="muted truncate" style="font-size:12.5px;">{ &user.email }</div>
                                     </div>
-                                    <button r#type="button" class="oled-btn-secondary compact" style="flex-shrink:0;" onclick={on_sign_out_click}>
+                                    <button type="button" class="oled-btn-secondary compact" style="flex-shrink:0;" onclick={on_sign_out_click}>
                                         { icons::log_out(14) }
                                         {"Sign Out"}
                                     </button>
@@ -608,7 +621,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                 {if props.local_draft_count > 0 {
                                     let suffix = if props.local_draft_count == 1 { "" } else { "s" };
                                     html! {
-                                        <button r#type="button" class="oled-btn-secondary" style="width:100%;font-size:13px;" onclick={on_merge_local}>
+                                        <button type="button" class="oled-btn-secondary" style="width:100%;font-size:13px;" onclick={on_merge_local}>
                                             { icons::refresh(14) }
                                             { format!("Merge {} local device item{suffix} into account", props.local_draft_count) }
                                         </button>
@@ -627,7 +640,7 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                                         {"Sign in with Google to access your private roadmap across devices."}
                                     </div>
                                 </div>
-                                <button r#type="button" class="oled-btn-primary compact" style="flex-shrink:0;" onclick={on_sign_in_click}>
+                                <button type="button" class="oled-btn-primary compact" style="flex-shrink:0;" onclick={on_sign_in_click}>
                                     { icons::log_in(14) }
                                     {"Sign In"}
                                 </button>

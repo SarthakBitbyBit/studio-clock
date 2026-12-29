@@ -65,7 +65,7 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                         let onclick = Callback::from(move |_: MouseEvent| range.set(opt));
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class={classes!("range-pill", active.then_some("active"))}
                                 {onclick}
                             >
@@ -75,7 +75,7 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                     })}
                 </div>
 
-                <button r#type="button" class="oled-btn-ghost" onclick={on_edit_targets}>
+                <button type="button" class="oled-btn-ghost" onclick={on_edit_targets}>
                     {"Edit targets"}
                 </button>
             </div>

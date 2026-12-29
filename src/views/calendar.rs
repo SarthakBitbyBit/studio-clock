@@ -116,13 +116,13 @@ pub fn calendar_view(props: &CalendarViewProps) -> Html {
                 <div class="cal-header">
                     <h2 class="cal-title">{ format_month_year(view_month.0, view_month.1) }</h2>
                     <div class="btn-group">
-                        <button r#type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_today}>
+                        <button type="button" class="oled-btn-ghost" style="padding:4px 10px;font-size:12px;" onclick={on_today}>
                             {"Today"}
                         </button>
-                        <button r#type="button" class="cal-nav-btn" aria-label="Previous month" onclick={on_prev}>
+                        <button type="button" class="cal-nav-btn" aria-label="Previous month" onclick={on_prev}>
                             { icons::chevron_left(16) }
                         </button>
-                        <button r#type="button" class="cal-nav-btn" aria-label="Next month" onclick={on_next}>
+                        <button type="button" class="cal-nav-btn" aria-label="Next month" onclick={on_next}>
                             { icons::chevron_right(16) }
                         </button>
                     </div>
@@ -162,7 +162,7 @@ pub fn calendar_view(props: &CalendarViewProps) -> Html {
                         );
 
                         html! {
-                            <button key={cell.date_key.clone()} r#type="button" class={cls} {onclick}>
+                            <button key={cell.date_key.clone()} type="button" class={cls} {onclick}>
                                 <span>{ cell.day }</span>
                                 {if has_shift {
                                     html! { <span class="cal-dot" aria-hidden="true" /> }
@@ -182,7 +182,7 @@ pub fn calendar_view(props: &CalendarViewProps) -> Html {
                         <h2 class="cal-title">{ day_heading }</h2>
                         <p class="muted tabular-nums" style="margin:2px 0 0;font-size:13px;">{ day_sub }</p>
                     </div>
-                    <button r#type="button" class="oled-btn-secondary compact" onclick={on_log_shift}>
+                    <button type="button" class="oled-btn-secondary compact" onclick={on_log_shift}>
                         { icons::plus(14, 2.0) }
                         {"Log shift"}
                     </button>
@@ -249,7 +249,7 @@ pub fn calendar_view(props: &CalendarViewProps) -> Html {
                                         </div>
 
                                         <button
-                                            r#type="button"
+                                            type="button"
                                             class="icon-ghost-btn"
                                             aria-label={format!("Edit {}", shift.objective)}
                                             title="Edit shift"

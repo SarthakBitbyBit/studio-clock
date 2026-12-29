@@ -116,7 +116,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                 <p class="muted" style="margin:6px 0 16px;font-size:12.5px;">
                     {"Import your private roadmap JSON in Settings to load your personal Career Hub data."}
                 </p>
-                <button r#type="button" class="oled-btn-primary compact" onclick={on_open}>
+                <button type="button" class="oled-btn-primary compact" onclick={on_open}>
                     { icons::upload(14) }
                     {"Import Roadmap JSON"}
                 </button>
@@ -202,7 +202,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                     let s = section.clone();
                     let onclick = Callback::from(move |_: MouseEvent| s.set(id));
                     html! {
-                        <button r#type="button" class={classes!("pill-filter-btn", active.then_some("active"))} {onclick}>
+                        <button type="button" class={classes!("pill-filter-btn", active.then_some("active"))} {onclick}>
                             { label }
                         </button>
                     }
@@ -325,7 +325,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                     html! {
                                         <article key={res.id.clone()} class="bento-card" style="padding:16px 18px;display:flex;align-items:flex-start;gap:12px;">
                                             <button
-                                                r#type="button"
+                                                type="button"
                                                 class={classes!("queue-check-btn", done.then_some("checked"))}
                                                 aria-label={format!("Mark {} completed", res.title)}
                                                 onclick={on_toggle}
@@ -376,19 +376,19 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                         <form class="bento-card panel-pad form-stack tight" onsubmit={on_add_contact}>
                             <h3 class="cal-title" style="font-size:15px;">{"Log New Relationship"}</h3>
                             <div class="form-grid-2">
-                                <input r#type="text" class="oled-input" required={true} placeholder="Name" value={(*c_name).clone()} oninput={{
+                                <input type="text" class="oled-input" required={true} placeholder="Name" value={(*c_name).clone()} oninput={{
                                     let s = c_name.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
-                                <input r#type="text" class="oled-input" placeholder="Role / Company" value={(*c_role).clone()} oninput={{
+                                <input type="text" class="oled-input" placeholder="Role / Company" value={(*c_role).clone()} oninput={{
                                     let s = c_role.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
-                                <input r#type="text" class="oled-input" placeholder="How known" value={(*c_how).clone()} oninput={{
+                                <input type="text" class="oled-input" placeholder="How known" value={(*c_how).clone()} oninput={{
                                     let s = c_how.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
-                                <input r#type="text" class="oled-input" placeholder="What you sent / asked" value={(*c_sent).clone()} oninput={{
+                                <input type="text" class="oled-input" placeholder="What you sent / asked" value={(*c_sent).clone()} oninput={{
                                     let s = c_sent.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
@@ -401,13 +401,13 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                     <option value="meeting" selected={c_status.as_str() == "meeting"}>{"Meeting / Call set"}</option>
                                     <option value="archived" selected={c_status.as_str() == "archived"}>{"Closed / Archived"}</option>
                                 </select>
-                                <input r#type="date" class="oled-input" aria-label="Next follow-up date" value={(*c_follow).clone()} onchange={{
+                                <input type="date" class="oled-input" aria-label="Next follow-up date" value={(*c_follow).clone()} onchange={{
                                     let s = c_follow.clone();
                                     Callback::from(move |e: Event| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
                             </div>
                             <div style="display:flex;justify-content:flex-end;">
-                                <button r#type="submit" class="oled-btn-primary compact">
+                                <button type="submit" class="oled-btn-primary compact">
                                     { icons::plus(14, 2.2) }
                                     {"Add Contact"}
                                 </button>
@@ -450,7 +450,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                                         ) }
                                                     </p>
                                                 </div>
-                                                <button r#type="button" class="oled-btn-ghost" aria-label={format!("Delete {}", c.name)} onclick={on_del}>
+                                                <button type="button" class="oled-btn-ghost" aria-label={format!("Delete {}", c.name)} onclick={on_del}>
                                                     { icons::trash(15) }
                                                 </button>
                                             </div>
@@ -515,21 +515,21 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                         html! { <option value={tag.as_str()} selected={*f_tag == tag}>{ tag.as_str() }</option> }
                                     })}
                                 </select>
-                                <input r#type="date" class="oled-input tabular-nums" value={(*f_date).clone()} onchange={{
+                                <input type="date" class="oled-input tabular-nums" value={(*f_date).clone()} onchange={{
                                     let s = f_date.clone();
                                     Callback::from(move |e: Event| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
-                                <input r#type="number" required={true} min="1" placeholder="₹ Amount" class="oled-input tabular-nums" value={(*f_amt).clone()} oninput={{
+                                <input type="number" required={true} min="1" placeholder="₹ Amount" class="oled-input tabular-nums" value={(*f_amt).clone()} oninput={{
                                     let s = f_amt.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
-                                <input r#type="text" required={true} placeholder="Description" class="oled-input finance-desc-span" value={(*f_desc).clone()} oninput={{
+                                <input type="text" required={true} placeholder="Description" class="oled-input finance-desc-span" value={(*f_desc).clone()} oninput={{
                                     let s = f_desc.clone();
                                     Callback::from(move |e: InputEvent| s.set(e.target_unchecked_into::<HtmlInputElement>().value()))
                                 }} />
                             </div>
                             <div style="display:flex;justify-content:flex-end;">
-                                <button r#type="submit" class="oled-btn-primary compact">
+                                <button type="submit" class="oled-btn-primary compact">
                                     { icons::plus(14, 2.2) }
                                     {"Log Entry"}
                                 </button>
@@ -557,7 +557,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                             <span class="tabular-nums" style="font-size:15px;font-weight:700;">
                                                 { format!("{sign}₹{}", format_inr(entry.amount_inr)) }
                                             </span>
-                                            <button r#type="button" class="oled-btn-ghost" aria-label="Delete finance entry" onclick={on_del}>
+                                            <button type="button" class="oled-btn-ghost" aria-label="Delete finance entry" onclick={on_del}>
                                                 { icons::trash(14) }
                                             </button>
                                         </div>

@@ -90,7 +90,7 @@ pub fn clock_in_modal(props: &ClockInModalProps) -> Html {
                             let onclick = Callback::from(move |_: MouseEvent| department.set(dept));
                             let cls = classes!("dept-choice", selected.then_some("selected"));
                             html! {
-                                <button r#type="button" class={cls} {onclick}>
+                                <button type="button" class={cls} {onclick}>
                                     <div class="dept-choice-title">{ dept.name() }</div>
                                     <div class="dept-choice-sub">{ dept.short_name() }</div>
                                 </button>
@@ -100,10 +100,10 @@ pub fn clock_in_modal(props: &ClockInModalProps) -> Html {
                 </div>
 
                 <div>
-                    <label class="field-label" r#for="shift-objective">{"Shift Objective"}</label>
+                    <label class="field-label" for="shift-objective">{"Shift Objective"}</label>
                     <input
                         id="shift-objective"
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         maxlength="240"
                         placeholder="e.g., Draft scene 14–16 dialogue pass"
@@ -114,10 +114,10 @@ pub fn clock_in_modal(props: &ClockInModalProps) -> Html {
                 </div>
 
                 <div class="modal-footer end">
-                    <button r#type="button" class="oled-btn-secondary" onclick={on_cancel}>
+                    <button type="button" class="oled-btn-secondary" onclick={on_cancel}>
                         {"Cancel"}
                     </button>
-                    <button r#type="submit" class="oled-btn-primary" disabled={!can_submit}>
+                    <button type="submit" class="oled-btn-primary" disabled={!can_submit}>
                         {"Start Shift"}
                     </button>
                 </div>

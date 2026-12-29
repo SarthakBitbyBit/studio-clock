@@ -53,7 +53,7 @@ pub fn hours_card_modal(props: &HoursCardModalProps) -> Html {
                     });
                     html! {
                         <button
-                            r#type="button"
+                            type="button"
                             class={classes!("option-row", selected.then_some("selected"))}
                             {onclick}
                         >
@@ -68,10 +68,10 @@ pub fn hours_card_modal(props: &HoursCardModalProps) -> Html {
             </div>
 
             <div class="modal-footer-border" style="margin-top:20px;">
-                <button r#type="button" class="oled-btn-ghost" onclick={on_full}>
+                <button type="button" class="oled-btn-ghost" onclick={on_full}>
                     {"Edit weekly goal…"}
                 </button>
-                <button r#type="button" class="oled-btn-secondary compact" onclick={on_done}>
+                <button type="button" class="oled-btn-secondary compact" onclick={on_done}>
                     {"Done"}
                 </button>
             </div>

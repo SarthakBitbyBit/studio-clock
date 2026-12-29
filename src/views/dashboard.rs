@@ -64,7 +64,7 @@ fn render_dept_card(
     html! {
         <div key={dept.as_str()} class={classes!("bento-card-interactive", "sq-card", order_class)}>
             <button
-                r#type="button"
+                type="button"
                 class="sq-card-btn"
                 aria-label={format!("Start {} shift", dept.name())}
                 onclick={start_cb}
@@ -83,7 +83,7 @@ fn render_dept_card(
             </button>
 
             <button
-                r#type="button"
+                type="button"
                 class="card-sliders-btn"
                 aria-label={format!("Edit {} target", dept.name())}
                 title={format!("Edit {} target", dept.name())}
@@ -186,7 +186,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                                     {"Personal tasks are linked exclusively to your Google account. Sign in or import your private roadmap JSON in Settings to unlock Today's Mission, 104-Week Plan, and Career Hub seeds."}
                                 </p>
                             </div>
-                            <button r#type="button" class="oled-btn-primary compact" onclick={on_import}>
+                            <button type="button" class="oled-btn-primary compact" onclick={on_import}>
                                 { icons::upload(14) }
                                 {"Import Roadmap JSON"}
                             </button>
@@ -266,7 +266,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                 // Row 1, Card 2: Hours logged
                 <div class="bento-card-interactive sq-card order-2">
                     <button
-                        r#type="button"
+                        type="button"
                         class="sq-card-btn"
                         aria-label="Change hours logged timeframe"
                         onclick={on_hours_click}
@@ -283,7 +283,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     </button>
 
                     <button
-                        r#type="button"
+                        type="button"
                         class="card-sliders-btn"
                         aria-label="Configure hours logged card"
                         title="Configure hours logged"
@@ -304,7 +304,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     <div class="friday-lock-row">
                         <div class="friday-lock-left">
                             <button
-                                r#type="button"
+                                type="button"
                                 class="friday-ring-btn"
                                 aria-label={if is_shipped { "Mark Friday Lock as unshipped" } else { "Mark Friday Lock as shipped" }}
                                 title={if is_shipped { "Shipped (tap to undo)" } else { "Tap to mark shipped" }}
@@ -318,7 +318,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                                 />
                             </button>
 
-                            <button r#type="button" class="friday-text-btn" onclick={on_edit_lock}>
+                            <button type="button" class="friday-text-btn" onclick={on_edit_lock}>
                                 <div class="card-title">{ friday_title }</div>
                                 <div class="card-subtitle">{ friday_subtitle }</div>
                             </button>
@@ -326,7 +326,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
 
                         <div class="friday-actions">
                             <button
-                                r#type="button"
+                                type="button"
                                 class={classes!("ship-toggle-btn", is_shipped.then_some("shipped"))}
                                 aria-label={if is_shipped { "Shipped" } else { "Toggle shipped" }}
                                 title={if is_shipped { "Shipped" } else { "Mark shipped" }}
@@ -336,7 +336,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                             </button>
 
                             <button
-                                r#type="button"
+                                type="button"
                                 class="icon-ghost-btn"
                                 aria-label="Edit Friday Lock"
                                 title="Edit Friday Lock"
@@ -371,7 +371,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                                 </div>
 
                                 <button
-                                    r#type="button"
+                                    type="button"
                                     class="icon-ghost-btn"
                                     aria-label="Edit weekly hour goal"
                                     title="Edit weekly hour goal"
@@ -411,7 +411,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     html! {
                         <div key={metric.id.clone()} class="bento-card-interactive sq-card order-8">
                             <button
-                                r#type="button"
+                                type="button"
                                 class="sq-card-btn"
                                 aria-label={format!("Log {}", metric.name)}
                                 onclick={open_cb}
@@ -434,7 +434,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                             </button>
 
                             <button
-                                r#type="button"
+                                type="button"
                                 class="card-sliders-btn"
                                 aria-label={format!("Edit {}", metric.name)}
                                 title={format!("Edit {}", metric.name)}
@@ -448,7 +448,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
 
                 // Dark square "+" tile to add custom tracked counters
                 <button
-                    r#type="button"
+                    type="button"
                     class="bento-add-tile order-9"
                     aria-label="Add custom counter"
                     title="Add custom counter"

@@ -48,7 +48,7 @@ pub fn heatmap(props: &HeatmapProps) -> Html {
             on_select.emit(key_owned.clone());
         });
         html! {
-            <button r#type="button" class="heatmap-readout-pill tabular-nums" {onclick}>
+            <button type="button" class="heatmap-readout-pill tabular-nums" {onclick}>
                 { text }
             </button>
         }
@@ -140,7 +140,7 @@ pub fn heatmap(props: &HeatmapProps) -> Html {
                                     html! {
                                         <button
                                             key={date_key.clone()}
-                                            r#type="button"
+                                            type="button"
                                             class="heatmap-cell"
                                             aria-label={aria_label.clone()}
                                             title={aria_label}

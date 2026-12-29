@@ -107,7 +107,7 @@ pub fn modal(props: &ModalProps) -> Html {
                         }}
                     </div>
                     <button
-                        r#type="button"
+                        type="button"
                         class="modal-close-btn"
                         aria-label="Close modal"
                         onclick={on_close_btn}

@@ -261,7 +261,7 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
         >
             <form class="form-stack tight" onsubmit={on_submit}>
                 <div>
-                    <label class="field-label" r#for="edit-shift-dept">{"Department"}</label>
+                    <label class="field-label" for="edit-shift-dept">{"Department"}</label>
                     <select
                         id="edit-shift-dept"
                         class="oled-input"
@@ -277,10 +277,10 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                 </div>
 
                 <div>
-                    <label class="field-label" r#for="edit-shift-objective">{"Objective"}</label>
+                    <label class="field-label" for="edit-shift-objective">{"Objective"}</label>
                     <input
                         id="edit-shift-objective"
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         required={true}
                         maxlength="240"
@@ -292,10 +292,10 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
 
                 <div class="form-grid-2">
                     <div>
-                        <label class="field-label" r#for="edit-shift-date">{"Date"}</label>
+                        <label class="field-label" for="edit-shift-date">{"Date"}</label>
                         <input
                             id="edit-shift-date"
-                            r#type="date"
+                            type="date"
                             class="oled-input tabular-nums"
                             required={true}
                             value={(*date_key).clone()}
@@ -303,10 +303,10 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                         />
                     </div>
                     <div>
-                        <label class="field-label" r#for="edit-shift-duration">{"Duration (min)"}</label>
+                        <label class="field-label" for="edit-shift-duration">{"Duration (min)"}</label>
                         <input
                             id="edit-shift-duration"
-                            r#type="number"
+                            type="number"
                             min="0"
                             max="1440"
                             step="1"
@@ -328,7 +328,7 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                             let onclick = Callback::from(move |_: MouseEvent| outcome.set(opt));
                             html! {
                                 <button
-                                    r#type="button"
+                                    type="button"
                                     class={classes!("seg-btn", active.then_some("active"))}
                                     {onclick}
                                 >
@@ -340,10 +340,10 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                 </div>
 
                 <div>
-                    <label class="field-label" r#for="edit-shift-note">{"Wrap note"}</label>
+                    <label class="field-label" for="edit-shift-note">{"Wrap note"}</label>
                     <input
                         id="edit-shift-note"
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         maxlength="500"
                         placeholder="Optional 1-line note"
@@ -376,7 +376,7 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                                 })}
                             </select>
                             <input
-                                r#type="number"
+                                type="number"
                                 step="any"
                                 inputmode="decimal"
                                 class="oled-input tabular-nums"
@@ -394,7 +394,7 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                 <div class="modal-footer" style="padding-top:8px;">
                     {if is_editing {
                         html! {
-                            <button r#type="button" class="oled-btn-ghost" onclick={on_delete}>
+                            <button type="button" class="oled-btn-ghost" onclick={on_delete}>
                                 { icons::trash(14) }
                                 {if *confirm_delete { "Confirm delete" } else { "Delete" }}
                             </button>
@@ -404,11 +404,11 @@ pub fn shift_edit_modal(props: &ShiftEditModalProps) -> Html {
                     }}
 
                     <div class="btn-group">
-                        <button r#type="button" class="oled-btn-secondary" onclick={on_cancel}>
+                        <button type="button" class="oled-btn-secondary" onclick={on_cancel}>
                             {"Cancel"}
                         </button>
                         <button
-                            r#type="submit"
+                            type="submit"
                             class="oled-btn-primary"
                             disabled={objective.trim().is_empty()}
                         >

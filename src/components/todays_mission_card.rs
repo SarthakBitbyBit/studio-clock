@@ -80,7 +80,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
         <section class="bento-card mission-card" aria-label="Today's Assigned Tasks">
             <div class="mission-top-strip">
                 <div class="badge-row">
-                    <button r#type="button" class="chip-btn" onclick={on_open_roadmap}>
+                    <button type="button" class="chip-btn" onclick={on_open_roadmap}>
                         <span>{ week_badge }</span>
                         <span class="dim">{"·"}</span>
                         <span style="color:#aeaeb2;">{ &week.quarter }</span>
@@ -99,7 +99,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     {if gate_pending {
                         let gate_title = week.gate.as_ref().map(|g| g.title.as_str()).unwrap_or("Gate");
                         html! {
-                            <button r#type="button" class="chip-btn solid" onclick={on_open_review}>
+                            <button type="button" class="chip-btn solid" onclick={on_open_review}>
                                 { icons::alert_triangle(12) }
                                 { gate_title }
                             </button>
@@ -111,7 +111,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     {if props.due_reviews.pending_count > 0 {
                         let suffix = if props.due_reviews.pending_count == 1 { "" } else { "s" };
                         html! {
-                            <button r#type="button" class="chip-btn" onclick={on_open_review_2}>
+                            <button type="button" class="chip-btn" onclick={on_open_review_2}>
                                 { format!("{} review{suffix} due", props.due_reviews.pending_count) }
                                 { icons::arrow_right(12) }
                             </button>
@@ -121,7 +121,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     }}
 
                     <button
-                        r#type="button"
+                        type="button"
                         class={classes!("chip-btn", "tabular-nums", if over_budget { "over" } else { "muted-pill" })}
                         onclick={on_open_finance}
                     >
@@ -137,7 +137,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                         let onclick = Callback::from(move |_: MouseEvent| cb.emit((wk.clone(), tier)));
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class={classes!("tier-pill", active.then_some("active"))}
                                 {onclick}
                             >
@@ -239,7 +239,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
 
                             <div class="btn-group" style="flex-shrink:0;">
                                 <button
-                                    r#type="button"
+                                    type="button"
                                     class="oled-btn-primary"
                                     disabled={props.has_active_shift}
                                     onclick={on_start}
@@ -247,12 +247,12 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                     { icons::play(14) }
                                     {if props.has_active_shift { "Shift Running" } else { "Start Shift" }}
                                 </button>
-                                <button r#type="button" class="oled-btn-secondary compact" onclick={on_done}>
+                                <button type="button" class="oled-btn-secondary compact" onclick={on_done}>
                                     { icons::check(14, 2.2) }
                                     {"Done"}
                                 </button>
                                 <button
-                                    r#type="button"
+                                    type="button"
                                     class="skip-circle-btn"
                                     aria-label="Skip task for this week"
                                     title="Defer / skip"
@@ -273,7 +273,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                             { format!("Deliverable: {}. Log your review or protect your rest.", week.deliverable) }
                         </p>
                         <div style="margin-top:12px;">
-                            <button r#type="button" class="oled-btn-primary compact" onclick={on_open_review_3}>
+                            <button type="button" class="oled-btn-primary compact" onclick={on_open_review_3}>
                                 {"Open Review"}
                             </button>
                         </div>
@@ -283,7 +283,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
 
             <div class="queue-footer">
                 <button
-                    r#type="button"
+                    type="button"
                     class="oled-btn-ghost"
                     style="padding:4px 8px;font-size:12px;color:#aeaeb2;"
                     onclick={on_toggle_expand}
@@ -299,7 +299,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     {if queue.tier != CapacityTier::Low {
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class="task-link"
                                 style="margin:0;color:#8e8e93;"
                                 title={week.fallback.clone()}
@@ -344,7 +344,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                 <div key={task.id.clone()} class="queue-row">
                                     <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;">
                                         <button
-                                            r#type="button"
+                                            type="button"
                                             class="queue-check-btn"
                                             aria-label={format!("Mark {} complete", task.title)}
                                             onclick={on_done}
@@ -365,7 +365,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                     </div>
 
                                     <button
-                                        r#type="button"
+                                        type="button"
                                         class="oled-btn-secondary compact"
                                         disabled={props.has_active_shift}
                                         onclick={on_start}
@@ -397,7 +397,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                                         { icons::check(13, 2.5) }
                                                         <span class="truncate line-through" style="font-size:12.5px;">{ &task.title }</span>
                                                     </div>
-                                                    <button r#type="button" class="dim" style="font-size:11px;flex-shrink:0;" onclick={on_undo}>
+                                                    <button type="button" class="dim" style="font-size:11px;flex-shrink:0;" onclick={on_undo}>
                                                         {"Undo"}
                                                     </button>
                                                 </div>

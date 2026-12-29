@@ -63,7 +63,7 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
         <>
             // Desktop slim left vertical icon rail
             <aside class="desktop-rail" aria-label="Primary navigation">
-                <button r#type="button" class="rail-logo-btn" aria-label="Studio Clock home" onclick={on_logo}>
+                <button type="button" class="rail-logo-btn" aria-label="Studio Clock home" onclick={on_logo}>
                     { icons::studio_mark(22) }
                 </button>
 
@@ -77,7 +77,7 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                         let stroke = if active { 2.1 } else { 1.75 };
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class={cls}
                                 aria-label={label}
                                 aria-current={active.then_some("page")}
@@ -98,7 +98,7 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                 <div class="rail-footer">
                     <span class={dot_class} title={dot_title.clone()} aria-label={dot_title} />
                     <button
-                        r#type="button"
+                        type="button"
                         class="rail-icon-btn"
                         aria-label="Settings"
                         title="Settings"
@@ -121,7 +121,7 @@ pub fn nav_shell(props: &NavShellProps) -> Html {
                         let stroke = if active { 2.15 } else { 1.75 };
                         html! {
                             <button
-                                r#type="button"
+                                type="button"
                                 class={cls}
                                 aria-label={label}
                                 aria-current={active.then_some("page")}

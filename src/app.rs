@@ -2058,7 +2058,7 @@ pub fn app() -> Html {
 
                     <div class="header-actions">
                         <button
-                            r#type="button"
+                            type="button"
                             class="icon-circle-btn"
                             aria-label="Open settings"
                             title="Settings"
@@ -2067,7 +2067,7 @@ pub fn app() -> Html {
                             { icons::sliders_horizontal(19, 1.85) }
                         </button>
                         <button
-                            r#type="button"
+                            type="button"
                             class="icon-circle-btn"
                             aria-label="Quick clock in"
                             title={if data.active_shift.is_some() { "Clock out active shift" } else { "Start shift" }}

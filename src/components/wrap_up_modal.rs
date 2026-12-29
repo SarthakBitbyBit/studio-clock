@@ -183,7 +183,7 @@ pub fn wrap_up_modal(props: &WrapUpModalProps) -> Html {
                             let onclick = Callback::from(move |_: MouseEvent| outcome.set(opt));
                             let cls = classes!("seg-btn", active.then_some("active"));
                             html! {
-                                <button r#type="button" class={cls} {onclick}>
+                                <button type="button" class={cls} {onclick}>
                                     { opt.button_label() }
                                 </button>
                             }
@@ -192,10 +192,10 @@ pub fn wrap_up_modal(props: &WrapUpModalProps) -> Html {
                 </div>
 
                 <div>
-                    <label class="field-label" r#for="wrap-note">{"1-line wrap note"}</label>
+                    <label class="field-label" for="wrap-note">{"1-line wrap note"}</label>
                     <input
                         id="wrap-note"
-                        r#type="text"
+                        type="text"
                         class="oled-input"
                         maxlength="500"
                         placeholder="What moved forward or where to pick up next?"
@@ -207,7 +207,7 @@ pub fn wrap_up_modal(props: &WrapUpModalProps) -> Html {
                 {if !props.custom_metrics.is_empty() {
                     html! {
                         <div>
-                            <label class="field-label" r#for="wrap-metric">{"Output metric (optional)"}</label>
+                            <label class="field-label" for="wrap-metric">{"Output metric (optional)"}</label>
                             <div class="form-grid-metric">
                                 <select
                                     id="wrap-metric"
@@ -228,7 +228,7 @@ pub fn wrap_up_modal(props: &WrapUpModalProps) -> Html {
                                     })}
                                 </select>
                                 <input
-                                    r#type="number"
+                                    type="number"
                                     step="any"
                                     inputmode="decimal"
                                     class="oled-input tabular-nums"
@@ -246,14 +246,14 @@ pub fn wrap_up_modal(props: &WrapUpModalProps) -> Html {
 
                 <div class="modal-footer">
                     <button
-                        r#type="button"
+                        type="button"
                         class={classes!("discard-btn", (*confirm_discard).then_some("confirm"))}
                         onclick={on_discard_click}
                     >
                         {if *confirm_discard { "Tap again to discard" } else { "Discard shift" }}
                     </button>
 
-                    <button r#type="submit" class="oled-btn-primary">
+                    <button type="submit" class="oled-btn-primary">
                         {"Save Shift"}
                     </button>
                 </div>

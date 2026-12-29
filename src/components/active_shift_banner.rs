@@ -50,7 +50,7 @@ pub fn active_shift_banner(props: &ActiveShiftBannerProps) -> Html {
 
                     <div class="btn-group">
                         <button
-                            r#type="button"
+                            type="button"
                             class="pause-circle-btn"
                             aria-label={if shift.is_paused { "Resume shift" } else { "Pause shift" }}
                             title={if shift.is_paused { "Resume" } else { "Pause" }}
@@ -60,7 +60,7 @@ pub fn active_shift_banner(props: &ActiveShiftBannerProps) -> Html {
                         </button>
 
                         <button
-                            r#type="button"
+                            type="button"
                             class="oled-btn-primary compact"
                             onclick={on_clock_out}
                         >

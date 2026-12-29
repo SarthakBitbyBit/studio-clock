@@ -57,7 +57,7 @@ pub fn auth_gate(props: &AuthGateProps) -> Html {
 
                 <div class="form-stack tight" style="margin-top:28px;">
                     <button
-                        r#type="button"
+                        type="button"
                         class="oled-btn-primary"
                         style="width:100%;padding:12px 20px;"
                         disabled={*busy}
@@ -68,7 +68,7 @@ pub fn auth_gate(props: &AuthGateProps) -> Html {
                     </button>
 
                     <button
-                        r#type="button"
+                        type="button"
                         class="oled-btn-ghost"
                         style="width:100%;"
                         onclick={on_local}

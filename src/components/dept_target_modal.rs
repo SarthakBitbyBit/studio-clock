@@ -91,11 +91,11 @@ pub fn dept_target_modal(props: &DeptTargetModalProps) -> Html {
         >
             <form class="form-stack" onsubmit={on_submit}>
                 <div>
-                    <label class="field-label" r#for="dept-target-pct">{"Target Split (%)"}</label>
+                    <label class="field-label" for="dept-target-pct">{"Target Split (%)"}</label>
                     <div style="display:flex;align-items:center;gap:12px;">
                         <input
                             id="dept-target-pct"
-                            r#type="number"
+                            type="number"
                             min="0"
                             max="100"
                             step="1"
@@ -122,14 +122,14 @@ pub fn dept_target_modal(props: &DeptTargetModalProps) -> Html {
                 </div>
 
                 <div class="modal-footer">
-                    <button r#type="button" class="oled-btn-ghost" onclick={on_full}>
+                    <button type="button" class="oled-btn-ghost" onclick={on_full}>
                         {"Edit all targets…"}
                     </button>
                     <div class="btn-group">
-                        <button r#type="button" class="oled-btn-secondary" onclick={on_cancel}>
+                        <button type="button" class="oled-btn-secondary" onclick={on_cancel}>
                             {"Cancel"}
                         </button>
-                        <button r#type="submit" class="oled-btn-primary">
+                        <button type="submit" class="oled-btn-primary">
                             {"Save"}
                         </button>
                     </div>
