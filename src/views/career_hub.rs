@@ -281,7 +281,7 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                                                     <h3 style="margin:6px 0 0;font-size:15.5px;font-weight:700;">{ &opp.name }</h3>
                                                 </div>
 
-                                                <select class="inline-select" value={status} onchange={on_status}>
+                                                <select class="inline-select" value={status.to_string()} onchange={on_status}>
                                                     {for [("watching", "Watching"), ("prepping", "Prepping"), ("submitted", "Submitted"), ("selected", "Selected"), ("skipped", "Skipped")].iter().map(|&(val, lbl)| {
                                                         html! { <option value={val} selected={status == val}>{ lbl }</option> }
                                                     })}
