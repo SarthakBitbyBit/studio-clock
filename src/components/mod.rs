@@ -10,6 +10,7 @@ pub mod funds_modal;
 pub mod heatmap;
 #[allow(dead_code)]
 pub mod hours_card_modal;
+pub mod inline_target_editor;
 pub mod modal;
 pub mod nav_shell;
 pub mod ring;

@@ -25,6 +25,7 @@ pub struct DashboardViewProps {
     pub on_toggle_roadmap_task: Callback<(String, String, Option<bool>)>,
     pub on_skip_roadmap_task: Callback<(String, String)>,
     pub on_select_week_tier: Callback<(String, CapacityTier)>,
+    pub on_update_task_title: Callback<(String, String, String)>,
     pub on_edit_funds: Callback<()>,
     pub on_open_settings: Callback<()>,
     pub on_open_review: Callback<()>,
@@ -129,6 +130,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     on_toggle_task={props.on_toggle_roadmap_task.clone()}
                     on_skip_task={props.on_skip_roadmap_task.clone()}
                     on_select_tier={props.on_select_week_tier.clone()}
+                    on_update_task_title={props.on_update_task_title.clone()}
                     on_open_review={props.on_open_review.clone()}
                     on_open_roadmap={props.on_open_roadmap.clone()}
                 />

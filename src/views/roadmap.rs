@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use web_sys::{HtmlInputElement, HtmlSelectElement};
 use yew::prelude::*;
 
+use crate::components::inline_target_editor::InlineTargetEditor;
 use crate::icons;
 use crate::roadmap_engine::{
     get_active_tier, get_current_roadmap_week, get_effective_load, get_tasks_for_tier, WEEKDAY_NAMES,
@@ -20,6 +21,8 @@ pub struct RoadmapViewProps {
     pub on_select_tier: Callback<(String, CapacityTier)>,
     pub on_set_load_override: Callback<(String, Option<WeekLoadType>)>,
     pub on_toggle_task: Callback<(String, String, Option<bool>)>,
+    pub on_update_task_title: Callback<(String, String, String)>,
+    pub on_update_week_deliverable: Callback<(String, String)>,
     pub on_start_task_shift: Callback<(DepartmentId, String, String)>,
     pub on_open_settings: Callback<()>,
 }
@@ -89,9 +92,13 @@ struct WeekCardContext<'a> {
     has_active_shift: bool,
     gate_label: Option<&'a str>,
     expanded_week: &'a UseStateHandle<String>,
+    editing_task_id: &'a UseStateHandle<Option<String>>,
+    editing_week_deliverable: &'a UseStateHandle<Option<String>>,
     on_select_tier: &'a Callback<(String, CapacityTier)>,
     on_set_load_override: &'a Callback<(String, Option<WeekLoadType>)>,
     on_toggle_task: &'a Callback<(String, String, Option<bool>)>,
+    on_update_task_title: &'a Callback<(String, String, String)>,
+    on_update_week_deliverable: &'a Callback<(String, String)>,
     on_start_task_shift: &'a Callback<(DepartmentId, String, String)>,
 }
 
@@ -225,6 +232,31 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                         cb.emit((wk.clone(), WeekLoadType::from_str(&val)));
                     })
                 };
+                let is_editing_week =
+                    ctx.editing_week_deliverable.as_deref() == Some(week.week_key.as_str());
+                let on_begin_week_edit = {
+                    let edit_state = ctx.editing_week_deliverable.clone();
+                    let wk = week.week_key.clone();
+                    Callback::from(move |_: MouseEvent| edit_state.set(Some(wk.clone())))
+                };
+                let on_save_week_edit = {
+                    let cb = ctx.on_update_week_deliverable.clone();
+                    let edit_state = ctx.editing_week_deliverable.clone();
+                    let wk = week.week_key.clone();
+                    Callback::from(move |new_text: String| {
+                        cb.emit((wk.clone(), new_text));
+                        edit_state.set(None);
+                    })
+                };
+                let on_cancel_week_edit = {
+                    let edit_state = ctx.editing_week_deliverable.clone();
+                    Callback::from(move |_: ()| edit_state.set(None))
+                };
+                let week_edit_seed = if !week.deliverable.trim().is_empty() {
+                    week.deliverable.clone()
+                } else {
+                    week.objective.clone()
+                };
 
                 html! {
                     <div class="week-card-body">
@@ -273,6 +305,36 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                             </div>
                         </div>
 
+                        {if is_editing_week {
+                            html! {
+                                <div class="inset-box" style="padding:12px;">
+                                    <div class="field-label" style="margin-bottom:4px;font-size:10.5px;">{"Week Target Headline"}</div>
+                                    <InlineTargetEditor
+                                        key={format!("wk-edit-{}", week.week_key)}
+                                        initial_value={week_edit_seed}
+                                        max_length={220}
+                                        aria_label={AttrValue::from("Edit week target headline")}
+                                        on_save={on_save_week_edit}
+                                        on_cancel={on_cancel_week_edit}
+                                    />
+                                </div>
+                            }
+                        } else {
+                            html! {
+                                <div style="display:flex;justify-content:flex-end;">
+                                    <button
+                                        type="button"
+                                        class="oled-btn-ghost"
+                                        style="padding:4px 10px;font-size:11.5px;"
+                                        onclick={on_begin_week_edit}
+                                    >
+                                        { icons::edit_pencil(12) }
+                                        {"Edit week target"}
+                                    </button>
+                                </div>
+                            }
+                        }}
+
                         {if let Some(ref gate) = week.gate {
                             let g_heading = ctx.gate_label.unwrap_or("Gate");
                             html! {
@@ -306,6 +368,27 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                                     let tid = task.id.clone();
                                     Callback::from(move |_: MouseEvent| cb.emit((dept, obj.clone(), tid.clone())))
                                 };
+                                let edit_key = format!("{}:{}", week.week_key, task.id);
+                                let is_editing = ctx.editing_task_id.as_deref() == Some(edit_key.as_str());
+                                let on_begin_edit = {
+                                    let edit_state = ctx.editing_task_id.clone();
+                                    let key = edit_key.clone();
+                                    Callback::from(move |_: MouseEvent| edit_state.set(Some(key.clone())))
+                                };
+                                let on_save_edit = {
+                                    let cb = ctx.on_update_task_title.clone();
+                                    let edit_state = ctx.editing_task_id.clone();
+                                    let wk = week.week_key.clone();
+                                    let tid = task.id.clone();
+                                    Callback::from(move |new_title: String| {
+                                        cb.emit((wk.clone(), tid.clone(), new_title));
+                                        edit_state.set(None);
+                                    })
+                                };
+                                let on_cancel_edit = {
+                                    let edit_state = ctx.editing_task_id.clone();
+                                    Callback::from(move |_: ()| edit_state.set(None))
+                                };
                                 html! {
                                     <div key={task.id.clone()} class="queue-row">
                                         <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;">
@@ -317,7 +400,7 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                                             >
                                                 { icons::check(12, 2.5) }
                                             </button>
-                                            <div style="min-width:0;">
+                                            <div style="min-width:0;flex:1;">
                                                 <div class="muted" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;align-items:center;">
                                                     <span class="tag-badge">{ format!("P{}", task.priority) }</span>
                                                     <span style="color:#d1d1d6;font-weight:600;">{ task.department_id.name() }</span>
@@ -331,9 +414,24 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                                                     <span class="dim">{"·"}</span>
                                                     <span>{ format!("[{}]", task.project_tag.as_str()) }</span>
                                                 </div>
-                                                <p class={classes!(checked.then_some("line-through"))} style="margin:3px 0 0;font-size:13.5px;font-weight:500;">
-                                                    { &task.title }
-                                                </p>
+                                                {if is_editing {
+                                                    html! {
+                                                        <InlineTargetEditor
+                                                            key={edit_key.clone()}
+                                                            initial_value={task.title.clone()}
+                                                            max_length={200}
+                                                            aria_label={AttrValue::from("Edit task target")}
+                                                            on_save={on_save_edit}
+                                                            on_cancel={on_cancel_edit}
+                                                        />
+                                                    }
+                                                } else {
+                                                    html! {
+                                                        <p class={classes!(checked.then_some("line-through"))} style="margin:3px 0 0;font-size:13.5px;font-weight:500;">
+                                                            { &task.title }
+                                                        </p>
+                                                    }
+                                                }}
                                                 {if let Some(ref url) = task.resource_url {
                                                     html! {
                                                         <a href={url.clone()} target="_blank" rel="noopener noreferrer" class="task-link" style="font-size:11.5px;margin-top:4px;">
@@ -347,15 +445,32 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                                             </div>
                                         </div>
 
-                                        <button
-                                            type="button"
-                                            class="oled-btn-secondary compact"
-                                            disabled={ctx.has_active_shift}
-                                            onclick={on_start}
-                                        >
-                                            { icons::play(12) }
-                                            {"Start Shift"}
-                                        </button>
+                                        {if !is_editing {
+                                            html! {
+                                                <div class="btn-group" style="flex-shrink:0;">
+                                                    <button
+                                                        type="button"
+                                                        class="inline-edit-btn"
+                                                        aria-label={format!("Edit target: {}", task.title)}
+                                                        title="Edit target"
+                                                        onclick={on_begin_edit}
+                                                    >
+                                                        { icons::edit_pencil(13) }
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        class="oled-btn-secondary compact"
+                                                        disabled={ctx.has_active_shift}
+                                                        onclick={on_start}
+                                                    >
+                                                        { icons::play(12) }
+                                                        {"Start Shift"}
+                                                    </button>
+                                                </div>
+                                            }
+                                        } else {
+                                            html! {}
+                                        }}
                                     </div>
                                 }
                             })}
@@ -417,6 +532,8 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
     let filter_mode = use_state(|| RoadmapFilterMode::All);
     let search = use_state(String::new);
     let expanded_week = use_state(|| default_week_key.clone());
+    let editing_task_id = use_state(|| None::<String>);
+    let editing_week_deliverable = use_state(|| None::<String>);
     let expanded_quarters = use_state(|| {
         let mut s = BTreeSet::new();
         if !default_quarter.is_empty() {
@@ -719,9 +836,13 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                                             has_active_shift: props.has_active_shift,
                                                             gate_label: gate_labels.get(&week.week_key).map(|s| s.as_str()),
                                                             expanded_week: &expanded_week,
+                                                            editing_task_id: &editing_task_id,
+                                                            editing_week_deliverable: &editing_week_deliverable,
                                                             on_select_tier: &props.on_select_tier,
                                                             on_set_load_override: &props.on_set_load_override,
                                                             on_toggle_task: &props.on_toggle_task,
+                                                            on_update_task_title: &props.on_update_task_title,
+                                                            on_update_week_deliverable: &props.on_update_week_deliverable,
                                                             on_start_task_shift: &props.on_start_task_shift,
                                                         })
                                                     })}
@@ -749,9 +870,13 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                                 has_active_shift: props.has_active_shift,
                                 gate_label: gate_labels.get(&week.week_key).map(|s| s.as_str()),
                                 expanded_week: &expanded_week,
+                                editing_task_id: &editing_task_id,
+                                editing_week_deliverable: &editing_week_deliverable,
                                 on_select_tier: &props.on_select_tier,
                                 on_set_load_override: &props.on_set_load_override,
                                 on_toggle_task: &props.on_toggle_task,
+                                on_update_task_title: &props.on_update_task_title,
+                                on_update_week_deliverable: &props.on_update_week_deliverable,
                                 on_start_task_shift: &props.on_start_task_shift,
                             })
                         })}

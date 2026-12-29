@@ -2541,3 +2541,45 @@ select option {
   border-color: rgba(255, 255, 255, 0.14);
   background: #141418;
 }
+
+.mission-title-row {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.inline-edit-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #18181d;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.inline-edit-btn:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: #24242b;
+  color: #ffffff;
+}
+
+.inline-target-form {
+  margin-top: 6px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inline-target-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}

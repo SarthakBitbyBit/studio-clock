@@ -1,6 +1,7 @@
 use web_sys::HtmlSelectElement;
 use yew::prelude::*;
 
+use crate::components::inline_target_editor::InlineTargetEditor;
 use crate::icons;
 use crate::roadmap_engine::{DailyTaskQueue, RoadmapStatus, TaskBucket};
 use crate::types::{CapacityTier, DepartmentId, RoadmapWeek, RoadmapWeekProgress};
@@ -16,6 +17,7 @@ pub struct TodaysMissionCardProps {
     pub on_toggle_task: Callback<(String, String, Option<bool>)>,
     pub on_skip_task: Callback<(String, String)>,
     pub on_select_tier: Callback<(String, CapacityTier)>,
+    pub on_update_task_title: Callback<(String, String, String)>,
     pub on_open_review: Callback<()>,
     pub on_open_roadmap: Callback<()>,
 }
@@ -23,6 +25,7 @@ pub struct TodaysMissionCardProps {
 #[function_component(TodaysMissionCard)]
 pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
     let expanded = use_state(|| false);
+    let editing_task_id = use_state(|| None::<String>);
     let week = &props.week;
     let queue = &props.queue;
     let primary = queue.primary_task.as_ref();
@@ -154,6 +157,27 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                         let tid = task.id.clone();
                         Callback::from(move |_: MouseEvent| cb.emit((wk.clone(), tid.clone())))
                     };
+                    let edit_key = format!("spot:{}", task.id);
+                    let is_editing = editing_task_id.as_deref() == Some(edit_key.as_str());
+                    let on_begin_edit = {
+                        let edit_state = editing_task_id.clone();
+                        let key = edit_key.clone();
+                        Callback::from(move |_: MouseEvent| edit_state.set(Some(key.clone())))
+                    };
+                    let on_save_edit = {
+                        let cb = props.on_update_task_title.clone();
+                        let edit_state = editing_task_id.clone();
+                        let wk = week.week_key.clone();
+                        let tid = task.id.clone();
+                        Callback::from(move |new_title: String| {
+                            cb.emit((wk.clone(), tid.clone(), new_title));
+                            edit_state.set(None);
+                        })
+                    };
+                    let on_cancel_edit = {
+                        let edit_state = editing_task_id.clone();
+                        Callback::from(move |_: ()| edit_state.set(None))
+                    };
 
                     html! {
                         <div class="mission-spotlight" style="margin-top:8px;">
@@ -174,7 +198,33 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                     </span>
                                 </div>
 
-                                <h2 class="mission-title">{ &task.title }</h2>
+                                {if is_editing {
+                                    html! {
+                                        <InlineTargetEditor
+                                            key={edit_key.clone()}
+                                            initial_value={task.title.clone()}
+                                            max_length={200}
+                                            aria_label={AttrValue::from("Edit today's target")}
+                                            on_save={on_save_edit}
+                                            on_cancel={on_cancel_edit}
+                                        />
+                                    }
+                                } else {
+                                    html! {
+                                        <div class="mission-title-row">
+                                            <h2 class="mission-title" style="margin:0;flex:1;min-width:0;">{ &task.title }</h2>
+                                            <button
+                                                type="button"
+                                                class="inline-edit-btn"
+                                                aria-label={format!("Edit target: {}", task.title)}
+                                                title="Edit target"
+                                                onclick={on_begin_edit}
+                                            >
+                                                { icons::edit_pencil(13) }
+                                            </button>
+                                        </div>
+                                    }
+                                }}
 
                                 {if let Some(ref url) = task.resource_url {
                                     html! {
@@ -267,6 +317,27 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                 let tid = task.id.clone();
                                 Callback::from(move |_: MouseEvent| cb.emit((dept, obj.clone(), tid.clone())))
                             };
+                            let edit_key = format!("queue:{}", task.id);
+                            let is_editing = editing_task_id.as_deref() == Some(edit_key.as_str());
+                            let on_begin_edit = {
+                                let edit_state = editing_task_id.clone();
+                                let key = edit_key.clone();
+                                Callback::from(move |_: MouseEvent| edit_state.set(Some(key.clone())))
+                            };
+                            let on_save_edit = {
+                                let cb = props.on_update_task_title.clone();
+                                let edit_state = editing_task_id.clone();
+                                let wk = week.week_key.clone();
+                                let tid = task.id.clone();
+                                Callback::from(move |new_title: String| {
+                                    cb.emit((wk.clone(), tid.clone(), new_title));
+                                    edit_state.set(None);
+                                })
+                            };
+                            let on_cancel_edit = {
+                                let edit_state = editing_task_id.clone();
+                                Callback::from(move |_: ()| edit_state.set(None))
+                            };
                             html! {
                                 <div key={task.id.clone()} class="queue-row">
                                     <div style="display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1;">
@@ -278,7 +349,7 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                         >
                                             { icons::check(12, 2.5) }
                                         </button>
-                                        <div style="min-width:0;">
+                                        <div style="min-width:0;flex:1;">
                                             <div class="muted" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;align-items:center;">
                                                 <span style="color:#d1d1d6;font-weight:600;">{ task.department_id.name() }</span>
                                                 <span class="dim">{"·"}</span>
@@ -286,19 +357,51 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                                                 <span class="dim">{"·"}</span>
                                                 <span>{ format!("{}m", task.estimated_minutes) }</span>
                                             </div>
-                                            <p style="margin:3px 0 0;font-size:13.5px;font-weight:500;">{ &task.title }</p>
+                                            {if is_editing {
+                                                html! {
+                                                    <InlineTargetEditor
+                                                        key={edit_key.clone()}
+                                                        initial_value={task.title.clone()}
+                                                        max_length={200}
+                                                        aria_label={AttrValue::from("Edit queued target")}
+                                                        on_save={on_save_edit}
+                                                        on_cancel={on_cancel_edit}
+                                                    />
+                                                }
+                                            } else {
+                                                html! {
+                                                    <p style="margin:3px 0 0;font-size:13.5px;font-weight:500;">{ &task.title }</p>
+                                                }
+                                            }}
                                         </div>
                                     </div>
 
-                                    <button
-                                        type="button"
-                                        class="oled-btn-secondary compact"
-                                        disabled={props.has_active_shift}
-                                        onclick={on_start}
-                                    >
-                                        { icons::play(12) }
-                                        {"Start Shift"}
-                                    </button>
+                                    {if !is_editing {
+                                        html! {
+                                            <div class="btn-group" style="flex-shrink:0;">
+                                                <button
+                                                    type="button"
+                                                    class="inline-edit-btn"
+                                                    aria-label={format!("Edit target: {}", task.title)}
+                                                    title="Edit target"
+                                                    onclick={on_begin_edit}
+                                                >
+                                                    { icons::edit_pencil(13) }
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="oled-btn-secondary compact"
+                                                    disabled={props.has_active_shift}
+                                                    onclick={on_start}
+                                                >
+                                                    { icons::play(12) }
+                                                    {"Start Shift"}
+                                                </button>
+                                            </div>
+                                        }
+                                    } else {
+                                        html! {}
+                                    }}
                                 </div>
                             }
                         })}

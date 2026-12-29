@@ -874,12 +874,12 @@ pub fn app() -> Html {
     };
 
     // Private Roadmap Pack actions
-    let on_import_roadmap_pack = {
+    let persist_roadmap_pack = {
         let roadmap_pack = roadmap_pack.clone();
         let roadmap_pack_ref = roadmap_pack_ref.clone();
         let user_ref = user_ref.clone();
         let pack_sync_error = pack_sync_error.clone();
-        Callback::from(move |raw_pack: RoadmapPack| {
+        move |raw_pack: RoadmapPack| {
             let mut clean = sanitize_roadmap_pack(raw_pack);
             let current_user = user_ref.borrow().clone();
             if let Some(ref u) = current_user {
@@ -887,13 +887,19 @@ pub fn app() -> Html {
                     clean.owner_email = truncate_chars(&u.email, 200);
                 }
             }
-            pack_sync_error.set(None);
-            save_roadmap_pack_local(Some(&clean));
-            *roadmap_pack_ref.borrow_mut() = Some(clean.clone());
-            roadmap_pack.set(Some(clean.clone()));
+            if let Ok(pack_json) = serde_json::to_string(&clean) {
+                if pack_json.len() > crate::constants::MAX_ROADMAP_PACK_BYTES {
+                    pack_sync_error.set(Some(
+                        "Edited roadmap exceeds the 900 KB Firestore limit.".to_string(),
+                    ));
+                    return;
+                }
+                pack_sync_error.set(None);
+                save_roadmap_pack_local(Some(&clean));
+                *roadmap_pack_ref.borrow_mut() = Some(clean.clone());
+                roadmap_pack.set(Some(clean.clone()));
 
-            if let Some(u) = current_user {
-                if let Ok(pack_json) = serde_json::to_string(&clean) {
+                if let Some(u) = current_user {
                     let doc = StoredRoadmapPackDoc {
                         schema_version: 1,
                         owner_uid: u.uid.clone(),
@@ -918,6 +924,63 @@ pub fn app() -> Html {
                         }
                     });
                 }
+            }
+        }
+    };
+
+    let on_import_roadmap_pack = {
+        let persist = persist_roadmap_pack.clone();
+        Callback::from(move |raw_pack: RoadmapPack| {
+            persist(raw_pack);
+        })
+    };
+
+    let on_update_task_title = {
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        let persist = persist_roadmap_pack.clone();
+        Callback::from(move |(week_key, task_id, raw_title): (String, String, String)| {
+            let trimmed = truncate_chars(raw_title.trim(), 200);
+            if trimmed.is_empty() {
+                return;
+            }
+            let Some(mut pack) = roadmap_pack_ref.borrow().clone() else {
+                return;
+            };
+            let mut changed = false;
+            if let Some(week) = pack.weeks.iter_mut().find(|w| w.week_key == week_key) {
+                if let Some(task) = week.tasks.iter_mut().find(|t| t.id == task_id) {
+                    if task.title != trimmed {
+                        task.title = trimmed;
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                persist(pack);
+            }
+        })
+    };
+
+    let on_update_week_deliverable = {
+        let roadmap_pack_ref = roadmap_pack_ref.clone();
+        let persist = persist_roadmap_pack;
+        Callback::from(move |(week_key, raw_text): (String, String)| {
+            let trimmed = truncate_chars(raw_text.trim(), 220);
+            if trimmed.is_empty() {
+                return;
+            }
+            let Some(mut pack) = roadmap_pack_ref.borrow().clone() else {
+                return;
+            };
+            let mut changed = false;
+            if let Some(week) = pack.weeks.iter_mut().find(|w| w.week_key == week_key) {
+                if week.deliverable != trimmed {
+                    week.deliverable = trimmed;
+                    changed = true;
+                }
+            }
+            if changed {
+                persist(pack);
             }
         })
     };
@@ -1981,6 +2044,7 @@ pub fn app() -> Html {
                             on_toggle_roadmap_task={on_toggle_roadmap_task.clone()}
                             on_skip_roadmap_task={on_skip_roadmap_task}
                             on_select_week_tier={on_set_week_tier.clone()}
+                            on_update_task_title={on_update_task_title.clone()}
                             on_edit_funds={on_edit_funds}
                             on_open_settings={on_open_settings.clone()}
                             on_open_review={on_open_review}
@@ -2000,6 +2064,8 @@ pub fn app() -> Html {
                             on_select_tier={on_set_week_tier}
                             on_set_load_override={on_set_week_load_override}
                             on_toggle_task={on_toggle_roadmap_task}
+                            on_update_task_title={on_update_task_title}
+                            on_update_week_deliverable={on_update_week_deliverable}
                             on_start_task_shift={on_start_task_shift}
                             on_open_settings={on_open_settings.clone()}
                         />
