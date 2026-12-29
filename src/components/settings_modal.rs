@@ -33,8 +33,6 @@ pub struct SettingsModalProps {
 
 #[function_component(SettingsModal)]
 pub fn settings_modal(props: &SettingsModalProps) -> Html {
-    let file_input_ref = use_node_ref();
-    let pack_input_ref = use_node_ref();
     let goal_str = use_state(|| format!("{}", props.settings.weekly_goal_hours));
     let targets = use_state(|| props.settings.department_targets);
     let status_msg = use_state(|| None::<String>);
@@ -99,15 +97,6 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
             let rounded_goal = (g * 10.0).round() / 10.0;
             on_save.emit((rounded_goal, *targets));
             status_msg.set(Some("Preferences saved.".to_string()));
-        })
-    };
-
-    let on_trigger_pack_import = {
-        let pack_input_ref = pack_input_ref.clone();
-        Callback::from(move |_: MouseEvent| {
-            if let Some(el) = pack_input_ref.cast::<HtmlInputElement>() {
-                el.click();
-            }
         })
     };
 
@@ -187,15 +176,6 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
         Callback::from(move |_: MouseEvent| {
             on_export_backup.emit(());
             status_msg.set(Some("Backup JSON downloaded.".to_string()));
-        })
-    };
-
-    let on_trigger_import = {
-        let file_input_ref = file_input_ref.clone();
-        Callback::from(move |_: MouseEvent| {
-            if let Some(el) = file_input_ref.cast::<HtmlInputElement>() {
-                el.click();
-            }
         })
     };
 
@@ -325,10 +305,10 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                         {"Your personal 104-week tasks and Career Hub data are stored exclusively under your Google account in Firestore (never shipped inside the public site)."}
                     </p>
                     <div class="btn-group">
-                        <button r#type="button" class="oled-btn-primary compact" onclick={on_trigger_pack_import}>
+                        <label r#for="roadmap-pack-file" class="oled-btn-primary compact" style="cursor:pointer;">
                             { icons::upload(14) }
                             {if props.roadmap_pack.is_some() { "Replace Pack JSON" } else { "Import Pack JSON" }}
-                        </button>
+                        </label>
                         {if props.roadmap_pack.is_some() {
                             html! {
                                 <>
@@ -347,12 +327,19 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                         }}
                     </div>
                     <input
-                        ref={pack_input_ref}
+                        id="roadmap-pack-file"
                         r#type="file"
                         accept="application/json,.json"
-                        style="display:none;"
+                        class="sr-only"
                         onchange={on_pack_file_change}
                     />
+                    {if let Some(ref err) = *error_msg {
+                        html! { <p class="notice-box strong" style="margin-top:10px;" role="status">{ err }</p> }
+                    } else if let Some(ref ok) = *status_msg {
+                        html! { <p class="notice-box" style="margin-top:10px;" role="status">{ ok }</p> }
+                    } else {
+                        html! {}
+                    }}
                 </div>
 
                 <form class="form-stack tight section-divider" onsubmit={on_save}>
@@ -439,15 +426,15 @@ pub fn settings_modal(props: &SettingsModalProps) -> Html {
                             { icons::download(16) }
                             {"Export JSON"}
                         </button>
-                        <button r#type="button" class="oled-btn-secondary" style="width:100%;" onclick={on_trigger_import}>
+                        <label r#for="backup-import-file" class="oled-btn-secondary" style="width:100%;cursor:pointer;">
                             { icons::upload(16) }
                             {"Import JSON"}
-                        </button>
+                        </label>
                         <input
-                            ref={file_input_ref}
+                            id="backup-import-file"
                             r#type="file"
                             accept="application/json,.json"
-                            style="display:none;"
+                            class="sr-only"
                             onchange={on_file_change}
                         />
                     </div>

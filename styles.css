@@ -1774,6 +1774,17 @@ textarea.oled-input {
 }
 
 /* Utilities */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .muted { color: var(--muted); }
 .dim { color: #6e6e73; }
 .text-soft { color: #d1d1d6; }
