@@ -11,7 +11,6 @@ use crate::components::auth_gate::AuthGate;
 use crate::components::clock_in_modal::ClockInModal;
 use crate::components::custom_metric_modal::{CustomMetricModal, SaveMetricPayload};
 use crate::components::funds_modal::FundsModal;
-use crate::components::hours_card_modal::HoursCardModal;
 use crate::components::nav_shell::NavShell;
 use crate::components::settings_modal::SettingsModal;
 use crate::components::shift_edit_modal::ShiftEditModal;
@@ -34,7 +33,7 @@ use crate::storage::{
 };
 use crate::types::{
     ActiveShift, AuthEvent, AuthUser, CapacityTier, CareerResourcesDoc, CustomMetric,
-    DailyCheckIn, DepartmentId, FinanceEntry, HoursCardRange, HubSection,
+    DailyCheckIn, DepartmentId, FinanceEntry, HubSection,
     NetworkContact, OpportunityRecord, RoadmapPack, RoadmapWeekProgress, Shift, ShiftOutcome,
     StoredRoadmapPackDoc, StructuredReview, StudioBackupPayload, StudioDataSnapshot,
     StudioSettings, SyncStatus, TabId, WeekLoadType, WeeklyLock, WeeklyReview,
@@ -427,7 +426,6 @@ pub fn app() -> Html {
     let wrap_up_open = use_state(|| false);
     let settings_open = use_state(|| false);
     let funds_modal_open = use_state(|| false);
-    let hours_modal_open = use_state(|| false);
     let metric_modal_open = use_state(|| false);
     let editing_metric = use_state(|| None::<CustomMetric>);
     let shift_modal_open = use_state(|| false);
@@ -1702,37 +1700,6 @@ pub fn app() -> Html {
         })
     };
 
-    // Settings
-    let save_settings_fn = {
-        let data_ref = data_ref.clone();
-        let user_ref = user_ref.clone();
-        let commit_local = commit_local.clone();
-        move |next_settings: StudioSettings| {
-            let clean = sanitize_settings(next_settings);
-            let mut next = data_ref.borrow().clone();
-            next.settings = clean.clone();
-            commit_local(next);
-            if let Some(uid) = user_ref.borrow().as_ref().map(|u| u.uid.clone()) {
-                spawn_local(async move {
-                    let _ =
-                        firebase::set_doc(&["users", &uid, "settings", "preferences"], &clean)
-                            .await;
-                });
-            }
-        }
-    };
-
-    let on_select_hours_range = {
-        let data_ref = data_ref.clone();
-        let save_settings_fn = save_settings_fn.clone();
-        Callback::from(move |range: HoursCardRange| {
-            let mut s = data_ref.borrow().settings.clone();
-            s.hours_card_range = range;
-            s.updated_at = now_ms();
-            save_settings_fn(s);
-        })
-    };
-
     // Export / Import
     let on_export_backup = {
         let data_ref = data_ref.clone();
@@ -1895,10 +1862,6 @@ pub fn app() -> Html {
         Callback::from(move |_: ()| calendar_jump_date.set(None))
     };
 
-    let on_edit_hours_card = {
-        let hours_modal_open = hours_modal_open.clone();
-        Callback::from(move |_: ()| hours_modal_open.set(true))
-    };
     let on_edit_funds = {
         let funds_modal_open = funds_modal_open.clone();
         Callback::from(move |_: ()| funds_modal_open.set(true))
@@ -2018,7 +1981,6 @@ pub fn app() -> Html {
                             on_toggle_roadmap_task={on_toggle_roadmap_task.clone()}
                             on_skip_roadmap_task={on_skip_roadmap_task}
                             on_select_week_tier={on_set_week_tier.clone()}
-                            on_edit_hours_card={on_edit_hours_card}
                             on_edit_funds={on_edit_funds}
                             on_open_settings={on_open_settings.clone()}
                             on_open_review={on_open_review}
@@ -2124,16 +2086,6 @@ pub fn app() -> Html {
                 on_save_goal={on_save_funds_goal}
                 on_log_funds={on_save_finance_entry}
                 on_open_finance={on_open_finance}
-            />
-
-            <HoursCardModal
-                open={*hours_modal_open}
-                range={data.settings.hours_card_range}
-                on_close={{
-                    let s = hours_modal_open.clone();
-                    Callback::from(move |_: ()| s.set(false))
-                }}
-                on_select_range={on_select_hours_range}
             />
 
             <CustomMetricModal

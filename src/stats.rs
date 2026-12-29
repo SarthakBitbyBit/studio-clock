@@ -12,6 +12,7 @@ pub enum StatsRange {
 }
 
 impl StatsRange {
+    #[allow(dead_code)]
     pub fn from_hours_range(range: HoursCardRange) -> Self {
         match range {
             HoursCardRange::Week => StatsRange::Week,

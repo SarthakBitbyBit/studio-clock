@@ -457,9 +457,8 @@ button {
 .dept-pos-3 { order: 5; }
 .dept-pos-4 { order: 6; }
 
-/* Hours logged + Funds Secured pair below departments on mobile */
-.hours-card-pos { order: 7; }
-.funds-card-pos { order: 8; }
+/* Funds Secured sits below the 4 categories on mobile (paired with "+" tile) */
+.funds-card-pos { order: 7; }
 
 @media (min-width: 1024px) {
   .weekly-goal-wrap {
@@ -477,8 +476,6 @@ button {
   .dept-pos-2 { order: 5; }
   .dept-pos-3 { order: 6; }
   .dept-pos-4 { order: 7; }
-
-  .hours-card-pos { order: 8; }
 }
 
 .sq-card {
@@ -2501,5 +2498,32 @@ select option {
   .goal-number {
     font-size: 26px;
     white-space: nowrap;
+  }
+}
+
+.goal-hours-readout.with-divider {
+  padding-left: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 540px) {
+  .goal-card-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .goal-right {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .goal-hours-readout.with-divider {
+    padding-left: 14px;
   }
 }

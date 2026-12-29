@@ -25,7 +25,6 @@ pub struct DashboardViewProps {
     pub on_toggle_roadmap_task: Callback<(String, String, Option<bool>)>,
     pub on_skip_roadmap_task: Callback<(String, String)>,
     pub on_select_week_tier: Callback<(String, CapacityTier)>,
-    pub on_edit_hours_card: Callback<()>,
     pub on_edit_funds: Callback<()>,
     pub on_open_settings: Callback<()>,
     pub on_open_review: Callback<()>,
@@ -110,14 +109,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
         .and_then(|pack| get_current_roadmap_week(&pack.weeks, now_ms));
 
     let week_shifts = filter_shifts_by_range(&data.shifts, StatsRange::Week, now_ms);
-    let hours_range = data.settings.hours_card_range;
-    let hours_shifts = filter_shifts_by_range(
-        &data.shifts,
-        StatsRange::from_hours_range(hours_range),
-        now_ms,
-    );
-
-    let hours_ms = sum_duration_ms(&hours_shifts);
     let week_ms = sum_duration_ms(&week_shifts);
 
     let (mission_html, goal_title, week_task_counts) = match roadmap_resolution {
@@ -189,11 +180,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
     let funds_progress = (total_secured_inr / funds_goal).clamp(0.0, 1.0);
     let funds_ring_text = format_funds_ring_label(total_secured_inr);
 
-    let on_hours_click = {
-        let cb = props.on_edit_hours_card.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(()))
-    };
-    let on_hours_sliders = on_hours_click.clone();
     let on_funds_click = {
         let cb = props.on_open_finance.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
@@ -213,17 +199,13 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
         (weekly_goal_pct > 0 && weekly_goal_pct < 100).then_some("has-edge"),
     );
 
+    let last_shift_text = format_relative_time(latest_shift_at, now_ms);
     let goal_sub = match week_task_counts {
         Some((done, total)) if total > 0 => {
-            format!("{done} of {total} tasks completed ({weekly_goal_pct}%)")
+            format!("{done} of {total} tasks ({weekly_goal_pct}%) · {last_shift_text}")
         }
-        Some(_) => "No tasks scheduled in this tier".to_string(),
-        None => "Import private roadmap JSON to track weekly tasks".to_string(),
-    };
-
-    let (goal_tasks_value, goal_tasks_unit) = match week_task_counts {
-        Some((done, total)) => (format!("{done}/{total}"), "tasks"),
-        None => ("0/0".to_string(), "tasks"),
+        Some(_) => format!("No tasks in this tier · {last_shift_text}"),
+        None => format!("This week · {last_shift_text}"),
     };
 
     html! {
@@ -240,7 +222,7 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     />
                 </section>
 
-                // Weekly Goal card (tasks completed this week — no hours logged readout)
+                // Weekly Goal card (weekly tasks completed + hours logged this week)
                 <div class="weekly-goal-wrap">
                     <div class="goal-card">
                         <div class={fill_class} style={fill_style} aria-hidden="true" />
@@ -251,9 +233,24 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                             </div>
 
                             <div class="goal-right">
-                                <div class="goal-readout">
-                                    <span class="goal-number tabular-nums">{ goal_tasks_value }</span>
-                                    <span class="hero-unit sm">{ goal_tasks_unit }</span>
+                                {if let Some((done, total)) = week_task_counts {
+                                    html! {
+                                        <div class="goal-readout">
+                                            <span class="goal-number tabular-nums">{ format!("{done}/{total}") }</span>
+                                            <span class="hero-unit sm">{"tasks"}</span>
+                                        </div>
+                                    }
+                                } else {
+                                    html! {}
+                                }}
+
+                                <div class={classes!(
+                                    "goal-readout",
+                                    "goal-hours-readout",
+                                    week_task_counts.is_some().then_some("with-divider"),
+                                )}>
+                                    <span class="goal-number tabular-nums">{ format_hours_number(week_ms) }</span>
+                                    <span class="hero-unit sm">{"hrs"}</span>
                                 </div>
                             </div>
                         </div>
@@ -299,36 +296,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     let pos = dept_pos_classes.get(idx).copied().unwrap_or("dept-pos-4");
                     render_dept_card(split, week_ms, pos, &props.on_start_dept_shift)
                 })}
-
-                // Hours logged timeframe card
-                <div class="bento-card-interactive sq-card hours-card-pos">
-                    <button
-                        type="button"
-                        class="sq-card-btn"
-                        aria-label="Change hours logged timeframe"
-                        onclick={on_hours_click}
-                    >
-                        <div class="hero-number-row">
-                            <span class="hero-number tabular-nums">{ format_hours_number(hours_ms) }</span>
-                            <span class="hero-unit">{"hrs"}</span>
-                        </div>
-
-                        <div class="card-meta">
-                            <div class="card-title">{ hours_range.label() }</div>
-                            <div class="card-subtitle">{ format_relative_time(latest_shift_at, now_ms) }</div>
-                        </div>
-                    </button>
-
-                    <button
-                        type="button"
-                        class="card-sliders-btn"
-                        aria-label="Configure hours logged card"
-                        title="Configure hours logged"
-                        onclick={on_hours_sliders}
-                    >
-                        { icons::sliders_horizontal(17, 1.85) }
-                    </button>
-                </div>
 
                 // Custom tracked counters
                 {for data.custom_metrics.iter().map(|metric| {

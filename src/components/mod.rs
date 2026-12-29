@@ -8,6 +8,7 @@ pub mod dept_target_modal;
 pub mod friday_lock_modal;
 pub mod funds_modal;
 pub mod heatmap;
+#[allow(dead_code)]
 pub mod hours_card_modal;
 pub mod modal;
 pub mod nav_shell;
