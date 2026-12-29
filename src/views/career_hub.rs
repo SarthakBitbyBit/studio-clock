@@ -25,17 +25,301 @@ pub struct CareerHubViewProps {
     pub on_open_settings: Callback<()>,
 }
 
-const SECTIONS: [(HubSection, &str); 5] = [
+const SECTIONS: [(HubSection, &str); 6] = [
     (HubSection::Projects, "Projects & Rights"),
     (HubSection::Opportunities, "Festivals & Labs"),
+    (HubSection::StudyGuide, "Scene Study"),
     (HubSection::Learning, "Learning"),
     (HubSection::Network, "Network CRM"),
     (HubSection::Finance, "Finance ₹"),
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StudyLensMode {
+    Writer,
+    Director,
+    Compare,
+}
+
+struct StudyStep {
+    num: &'static str,
+    title: &'static str,
+    action: &'static str,
+    questions: &'static str,
+    steal: &'static str,
+}
+
+const WRITER_STEPS: [StudyStep; 5] = [
+    StudyStep {
+        num: "01",
+        title: "Enter Late, Exit Early (Scene Engine)",
+        action: "Compare what exists at beat 1 vs the final beat. Spot why the writer started here instead of two minutes earlier.",
+        questions: "What changed cleanly (trust -> doubt, calm -> trap)? What key fact did the scene withhold rather than explain?",
+        steal: "Find 1 transition rule or early exit to cut fat from your current scene.",
+    },
+    StudyStep {
+        num: "02",
+        title: "Objective vs. Obstacle vs. Cost",
+        action: "Write in 1 blunt sentence what each character wants right now from the other person, what stops them, and what they risk losing.",
+        questions: "Who drives the scene through active choice? Which exact line or silence breaks one character's plan?",
+        steal: "Give the passive character in your draft an immediate, selfish tactical want.",
+    },
+    StudyStep {
+        num: "03",
+        title: "Subtext & Hidden Subject Audit",
+        action: "Tag the real verb under each line (corner, guilt-trip, dodge, test, flatter) and name what nobody is allowed to say out loud.",
+        questions: "What literal topic (tea, money, homework, keys) are they arguing about to avoid naming the real wound?",
+        steal: "Rewrite 1 emotional speech in RASM or 4YEO around an ordinary practical object instead.",
+    },
+    StudyStep {
+        num: "04",
+        title: "Voice, Rhythm & Blind Speaker Test",
+        action: "Read a transcript or page with character names covered. Notice sentence length, interruptions, jokes, and half-finished thoughts.",
+        questions: "Where does genuine humor undercut tension? Which lines can be deleted completely without losing story?",
+        steal: "Cut 2 explanatory lines and test one dry joke or interruption beat in your script.",
+    },
+    StudyStep {
+        num: "05",
+        title: "Steal 1 Writer Rule Tonight",
+        action: "Lock one concrete writing rule in 1 line—not a vague theory note—and test it on 1 page of RASM or 4YEO immediately.",
+        questions: "Did testing that rule sharpen contradiction or surprise without making characters talk like essays?",
+        steal: "Save the before/after rewrite note right in your project draft.",
+    },
+];
+
+const DIRECTOR_STEPS: [StudyStep; 5] = [
+    StudyStep {
+        num: "01",
+        title: "Watch on MUTE First (Blocking & Power)",
+        action: "Turn sound 100% OFF for a full watch. Pause 3–4 times to map where actors stand relative to doors, tables, height, and light.",
+        questions: "With zero dialogue, can you still tell who controls the room, when status flips, and who wants to leave?",
+        steal: "Steal 1 spatial move (turning away, standing over, sitting in frame shadow) for club rehearsal.",
+    },
+    StudyStep {
+        num: "02",
+        title: "Playable Actor Verbs (No Result Notes)",
+        action: "Watch faces, hands, posture, and physical tasks (eating, packing, sweeping) while characters speak.",
+        questions: "What physical business reveals nerves? How would you coach that beat with an action verb (corner her, calm him down)?",
+        steal: "Write down 2 playable action verbs to replace 'be angry/sad' in directing notes.",
+    },
+    StudyStep {
+        num: "03",
+        title: "Camera Intent & Setup Economy",
+        action: "Count every camera setup (wide master, two-shot, single, close-up) and mark the exact beat the lens pushes closer or moves.",
+        questions: "Whose POV does the camera protect? Why did the director wait until THAT moment to earn the close-up?",
+        steal: "Plan 1 sequence shot in fewer setups by staging actors cleanly into depth.",
+    },
+    StudyStep {
+        num: "04",
+        title: "Eyes-Closed Sound & Cut Rhythm Pass",
+        action: "Listen once with eyes closed (audio only), then watch for edits: mark cuts on action, cuts on words, and cuts to the listener.",
+        questions: "Where does ambient room tone or sudden silence hit harder than music? When does holding on the listener win?",
+        steal: "Steal 1 sound transition (room tone drop, off-screen cue) or reaction-hold cut.",
+    },
+    StudyStep {
+        num: "05",
+        title: "Steal 1 Director Move for Floor or Cut",
+        action: "Translate one staging, lens, or audio decision into a live rehearsal test (RASM) or shot-list/edit rule (4YEO).",
+        questions: "Does the choice clarify emotion visually on a tiny screen—without needing extra dialogue?",
+        steal: "Run that exact setup/verb in your next rehearsal or cut check.",
+    },
+];
+
+const COMPARE_ROWS: [(&str, &str, &str); 5] = [
+    (
+        "Core Question",
+        "Why does this beat exist, and what value shifts by the exit?",
+        "Where does the viewer look, listen, and feel that shift physically?",
+    ),
+    (
+        "How You Study",
+        "Transcript/pages + blind speaker test + objective/cost tracking.",
+        "1 full watch -> 1 muted watch (blocking) -> 1 eyes-closed pass (sound) + setup count.",
+    ),
+    (
+        "Dialogue Check",
+        "Are characters fighting through subtext, tactics & distinct voices?",
+        "What vocal pace, silence, eye-line break & hand prop carries the words?",
+    ),
+    (
+        "Tension Tool",
+        "Conflicting wants, withheld truth, reversal, late entry / early exit.",
+        "Distance in frame, withheld close-up, reaction holds, ambient sound drops.",
+    ),
+    (
+        "Output (Tonight)",
+        "1 structural or dialogue rule applied straight to 1–2 script pages.",
+        "1 playable actor verb, blocking geometry, lens rule, or edit cue tested live.",
+    ),
+];
+
+const MEDIUM_TIPS: [(&str, &str); 4] = [
+    (
+        "Films & Series",
+        "Pair script pages with the finished scene whenever possible: see what the director cut on the floor or told through a reaction instead of the written line.",
+    ),
+    (
+        "Plays (Stage)",
+        "No close-ups or zoom exist—track entrances/exits, vocal pitch turns, audience sightlines, chorus framing, and how status shifts across the stage alone.",
+    ),
+    (
+        "Short Films (5–15m)",
+        "Track ruthless economy: how many seconds to grasp world, want & obstacle? Notice how 1 location and 2–3 setups carry complete emotional turns.",
+    ),
+    (
+        "Game Cutscenes",
+        "Watch continuous unbroken camera choreography (e.g. God of War / TLOU), shared physical tasks carrying heavy dialogue, and natural performance-capture pauses.",
+    ),
+];
+
+fn render_study_steps(badge: &str, headline: &str, sub: &str, steps: &[StudyStep]) -> Html {
+    html! {
+        <div class="form-stack tight">
+            <section class="bento-card panel-pad">
+                <div class="badge-row" style="gap:8px;margin-bottom:6px;">
+                    <span class="tag-badge inverted">{ badge }</span>
+                    <h2 class="cal-title">{ headline }</h2>
+                </div>
+                <p class="text-soft" style="margin:0;font-size:13px;line-height:1.5;">{ sub }</p>
+            </section>
+
+            {for steps.iter().map(|step| {
+                html! {
+                    <article key={step.num} class="bento-card panel-pad">
+                        <div class="badge-row" style="gap:8px;margin-bottom:10px;">
+                            <span class="tag-badge outline tabular-nums">{ format!("STEP {}", step.num) }</span>
+                            <h3 style="margin:0;font-size:15.5px;font-weight:700;">{ step.title }</h3>
+                        </div>
+                        <p class="text-soft" style="margin:0;font-size:13px;line-height:1.5;">
+                            <strong style="color:#fff;">{"How: "}</strong>{ step.action }
+                        </p>
+                        <div class="meta-grid-2" style="margin-top:12px;">
+                            <div class="inset-box" style="padding:12px;">
+                                <div class="field-label" style="margin-bottom:4px;font-size:10.5px;">{"Ask & Write Down"}</div>
+                                <p class="text-soft" style="margin:0;font-size:12.5px;line-height:1.45;">{ step.questions }</p>
+                            </div>
+                            <div class="inset-box emphasis" style="padding:12px;">
+                                <div class="field-label" style="margin-bottom:4px;font-size:10.5px;">{"Steal & Test"}</div>
+                                <p style="margin:0;font-size:12.5px;line-height:1.45;">{ step.steal }</p>
+                            </div>
+                        </div>
+                    </article>
+                }
+            })}
+        </div>
+    }
+}
+
+fn render_study_guide(study_lens: &UseStateHandle<StudyLensMode>) -> Html {
+    html! {
+        <div class="stats-stack">
+            <section class="bento-card panel-pad">
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+                    <div>
+                        <h2 class="cal-title">{"How to Study a Scene (25-Min Breakdown)"}</h2>
+                        <p class="muted" style="margin:2px 0 0;font-size:12.5px;">
+                            {"Pick your lens before hitting play—same scene, two completely different crafts."}
+                        </p>
+                    </div>
+                </div>
+
+                <div class="segmented-3" style="margin-top:14px;" role="group" aria-label="Scene study lens">
+                    <button
+                        type="button"
+                        class={classes!("seg-btn", (**study_lens == StudyLensMode::Writer).then_some("active"))}
+                        onclick={{
+                            let s = study_lens.clone();
+                            Callback::from(move |_: MouseEvent| s.set(StudyLensMode::Writer))
+                        }}
+                    >
+                        {"As Writer"}
+                    </button>
+                    <button
+                        type="button"
+                        class={classes!("seg-btn", (**study_lens == StudyLensMode::Director).then_some("active"))}
+                        onclick={{
+                            let s = study_lens.clone();
+                            Callback::from(move |_: MouseEvent| s.set(StudyLensMode::Director))
+                        }}
+                    >
+                        {"As Director"}
+                    </button>
+                    <button
+                        type="button"
+                        class={classes!("seg-btn", (**study_lens == StudyLensMode::Compare).then_some("active"))}
+                        onclick={{
+                            let s = study_lens.clone();
+                            Callback::from(move |_: MouseEvent| s.set(StudyLensMode::Compare))
+                        }}
+                    >
+                        {"Writer vs. Director"}
+                    </button>
+                </div>
+            </section>
+
+            {match **study_lens {
+                StudyLensMode::Writer => render_study_steps(
+                    "WRITER'S LENS",
+                    "Breaking Down Structure, Choice & Subtext",
+                    "Use this pass when studying screenplays, plays, or dialogue scenes to feed RASM and 4YEO drafts.",
+                    &WRITER_STEPS,
+                ),
+                StudyLensMode::Director => render_study_steps(
+                    "DIRECTOR'S LENS",
+                    "Breaking Down Blocking, Camera, Acting & Sound",
+                    "Use this pass (Full -> Muted -> Audio-Only) when prepping club staging, auditions, shots, or edits.",
+                    &DIRECTOR_STEPS,
+                ),
+                StudyLensMode::Compare => html! {
+                    <div class="form-stack tight">
+                        {for COMPARE_ROWS.iter().map(|&(aspect, writer, director)| {
+                            html! {
+                                <section key={aspect} class="bento-card panel-pad">
+                                    <div class="field-label" style="margin-bottom:8px;">{ aspect }</div>
+                                    <div class="meta-grid-2">
+                                        <div class="inset-box" style="padding:12px;">
+                                            <div class="badge-row" style="gap:6px;margin-bottom:6px;">
+                                                <span class="tag-badge">{"WRITER"}</span>
+                                            </div>
+                                            <p class="text-soft" style="margin:0;font-size:12.5px;line-height:1.45;">{ writer }</p>
+                                        </div>
+                                        <div class="inset-box emphasis" style="padding:12px;">
+                                            <div class="badge-row" style="gap:6px;margin-bottom:6px;">
+                                                <span class="tag-badge inverted">{"DIRECTOR"}</span>
+                                            </div>
+                                            <p style="margin:0;font-size:12.5px;line-height:1.45;">{ director }</p>
+                                        </div>
+                                    </div>
+                                </section>
+                            }
+                        })}
+                    </div>
+                },
+            }}
+
+            <section class="bento-card panel-pad">
+                <h3 class="cal-title" style="font-size:15.5px;margin-bottom:10px;">
+                    {"Adapting by Medium (Films · Plays · Shorts · Game Cutscenes)"}
+                </h3>
+                <div class="meta-grid-2">
+                    {for MEDIUM_TIPS.iter().map(|&(kind, tip)| {
+                        html! {
+                            <div key={kind} class="inset-box" style="padding:12px;">
+                                <div class="field-label" style="margin-bottom:4px;font-size:10.5px;">{ kind }</div>
+                                <p class="text-soft" style="margin:0;font-size:12.5px;line-height:1.45;">{ tip }</p>
+                            </div>
+                        }
+                    })}
+                </div>
+            </section>
+        </div>
+    }
+}
+
 #[function_component(CareerHubView)]
 pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
     let section = use_state(|| props.initial_section);
+    let study_lens = use_state(|| StudyLensMode::Writer);
     use_effect_with(props.initial_section, {
         let section = section.clone();
         move |init| {
@@ -307,15 +591,25 @@ pub fn career_hub_view(props: &CareerHubViewProps) -> Html {
                         }
                     }
                 }
+                HubSection::StudyGuide => render_study_guide(&study_lens),
                 HubSection::Learning => {
                     if resources.is_empty() {
                         empty_pack_card("No private learning library loaded")
                     } else {
+                        let on_open_guide = {
+                            let s = section.clone();
+                            Callback::from(move |_: MouseEvent| s.set(HubSection::StudyGuide))
+                        };
                         html! {
                             <div class="form-stack tight">
-                                <div class="bento-card muted" style="padding:14px 18px;font-size:12.5px;">
-                                    <strong style="color:#fff;">{"Study rule: "}</strong>
-                                    { format!("1 scene → 3 observations → 1 translation into your script → 1 deliberate departure. ({}/{} completed)", props.data.completed_resource_ids.len(), resources.len()) }
+                                <div class="bento-card muted" style="padding:14px 18px;font-size:12.5px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+                                    <div>
+                                        <strong style="color:#fff;">{"Study rule: "}</strong>
+                                        { format!("Full watch -> Muted blocking -> Subtext/Sound -> Steal 1 move. ({}/{} completed)", props.data.completed_resource_ids.len(), resources.len()) }
+                                    </div>
+                                    <button type="button" class="oled-btn-secondary compact" onclick={on_open_guide}>
+                                        {"Writer vs. Director Guide"}
+                                    </button>
                                 </div>
                                 {for resources.iter().map(|res| {
                                     let done = completed_res.contains(res.id.as_str());

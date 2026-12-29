@@ -118,6 +118,7 @@ impl TabId {
 pub enum HubSection {
     Projects,
     Opportunities,
+    StudyGuide,
     Learning,
     Network,
     Finance,
