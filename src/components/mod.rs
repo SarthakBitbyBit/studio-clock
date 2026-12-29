@@ -2,6 +2,7 @@ pub mod active_shift_banner;
 pub mod auth_gate;
 pub mod clock_in_modal;
 pub mod custom_metric_modal;
+#[allow(dead_code)]
 pub mod dept_target_modal;
 #[allow(dead_code)]
 pub mod friday_lock_modal;

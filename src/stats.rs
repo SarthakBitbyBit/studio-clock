@@ -102,8 +102,11 @@ pub struct DepartmentSplit {
     pub total_ms: i64,
     pub shift_count: usize,
     pub actual_pct: f64,
+    #[allow(dead_code)]
     pub target_pct: f64,
+    #[allow(dead_code)]
     pub delta_pct: f64,
+    #[allow(dead_code)]
     pub progress_ratio: f64,
 }
 

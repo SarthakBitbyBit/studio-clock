@@ -15,7 +15,6 @@ pub struct TodaysMissionCardProps {
     pub on_toggle_task: Callback<(String, String, Option<bool>)>,
     pub on_skip_task: Callback<(String, String)>,
     pub on_select_tier: Callback<(String, CapacityTier)>,
-    pub on_collapse_fallback: Callback<String>,
     pub on_open_review: Callback<()>,
     pub on_open_roadmap: Callback<()>,
 }
@@ -46,11 +45,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
     let on_toggle_expand = {
         let expanded = expanded.clone();
         Callback::from(move |_: MouseEvent| expanded.set(!*expanded))
-    };
-    let on_collapse = {
-        let cb = props.on_collapse_fallback.clone();
-        let wk = week.week_key.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(wk.clone()))
     };
 
     let gate_pending = week.gate.is_some()
@@ -235,22 +229,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                         if *expanded { "Hide" } else { "Show" }
                     ) }
                 </button>
-
-                {if queue.tier != CapacityTier::Low {
-                    html! {
-                        <button
-                            type="button"
-                            class="task-link"
-                            style="margin:0;color:#8e8e93;"
-                            title={week.fallback.clone()}
-                            onclick={on_collapse}
-                        >
-                            {"Week collapsing? Switch to fallback"}
-                        </button>
-                    }
-                } else {
-                    html! {}
-                }}
             </div>
 
             {if *expanded {

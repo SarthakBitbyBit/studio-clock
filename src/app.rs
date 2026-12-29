@@ -10,7 +10,6 @@ use crate::components::active_shift_banner::ActiveShiftBanner;
 use crate::components::auth_gate::AuthGate;
 use crate::components::clock_in_modal::ClockInModal;
 use crate::components::custom_metric_modal::{CustomMetricModal, SaveMetricPayload};
-use crate::components::dept_target_modal::DeptTargetModal;
 use crate::components::funds_modal::FundsModal;
 use crate::components::hours_card_modal::HoursCardModal;
 use crate::components::nav_shell::NavShell;
@@ -35,7 +34,7 @@ use crate::storage::{
 };
 use crate::types::{
     ActiveShift, AuthEvent, AuthUser, CapacityTier, CareerResourcesDoc, CustomMetric,
-    DailyCheckIn, DepartmentId, DepartmentTargets, FinanceEntry, HoursCardRange, HubSection,
+    DailyCheckIn, DepartmentId, FinanceEntry, HoursCardRange, HubSection,
     NetworkContact, OpportunityRecord, RoadmapPack, RoadmapWeekProgress, Shift, ShiftOutcome,
     StoredRoadmapPackDoc, StructuredReview, StudioBackupPayload, StudioDataSnapshot,
     StudioSettings, SyncStatus, TabId, WeekLoadType, WeeklyLock, WeeklyReview,
@@ -429,7 +428,6 @@ pub fn app() -> Html {
     let settings_open = use_state(|| false);
     let funds_modal_open = use_state(|| false);
     let hours_modal_open = use_state(|| false);
-    let editing_dept_target = use_state(|| None::<DepartmentId>);
     let metric_modal_open = use_state(|| false);
     let editing_metric = use_state(|| None::<CustomMetric>);
     let shift_modal_open = use_state(|| false);
@@ -1269,16 +1267,6 @@ pub fn app() -> Html {
         })
     };
 
-    let on_collapse_week_fallback = {
-        let upd = update_week_progress.clone();
-        Callback::from(move |week_key: String| {
-            upd(&week_key, &|p| {
-                p.selected_tier = CapacityTier::Low;
-                p.collapsed_to_fallback = true;
-            });
-        })
-    };
-
     let on_save_gate_outcome = {
         let upd = update_week_progress.clone();
         Callback::from(move |(week_key, outcome, evidence): (String, String, String)| {
@@ -1734,35 +1722,12 @@ pub fn app() -> Html {
         }
     };
 
-    let on_save_goal_targets = {
-        let data_ref = data_ref.clone();
-        let save_settings_fn = save_settings_fn.clone();
-        Callback::from(move |(goal, targets): (f64, DepartmentTargets)| {
-            let mut s = data_ref.borrow().settings.clone();
-            s.weekly_goal_hours = goal;
-            s.department_targets = targets;
-            s.updated_at = now_ms();
-            save_settings_fn(s);
-        })
-    };
-
     let on_select_hours_range = {
         let data_ref = data_ref.clone();
         let save_settings_fn = save_settings_fn.clone();
         Callback::from(move |range: HoursCardRange| {
             let mut s = data_ref.borrow().settings.clone();
             s.hours_card_range = range;
-            s.updated_at = now_ms();
-            save_settings_fn(s);
-        })
-    };
-
-    let on_save_dept_target = {
-        let data_ref = data_ref.clone();
-        let save_settings_fn = save_settings_fn.clone();
-        Callback::from(move |(dept, pct): (DepartmentId, f64)| {
-            let mut s = data_ref.borrow().settings.clone();
-            s.department_targets.set(dept, pct);
             s.updated_at = now_ms();
             save_settings_fn(s);
         })
@@ -1930,10 +1895,6 @@ pub fn app() -> Html {
         Callback::from(move |_: ()| calendar_jump_date.set(None))
     };
 
-    let on_edit_dept_target = {
-        let editing_dept_target = editing_dept_target.clone();
-        Callback::from(move |d: DepartmentId| editing_dept_target.set(Some(d)))
-    };
     let on_edit_hours_card = {
         let hours_modal_open = hours_modal_open.clone();
         Callback::from(move |_: ()| hours_modal_open.set(true))
@@ -2057,8 +2018,6 @@ pub fn app() -> Html {
                             on_toggle_roadmap_task={on_toggle_roadmap_task.clone()}
                             on_skip_roadmap_task={on_skip_roadmap_task}
                             on_select_week_tier={on_set_week_tier.clone()}
-                            on_collapse_week_fallback={on_collapse_week_fallback}
-                            on_edit_dept_target={on_edit_dept_target}
                             on_edit_hours_card={on_edit_hours_card}
                             on_edit_funds={on_edit_funds}
                             on_open_settings={on_open_settings.clone()}
@@ -2123,8 +2082,8 @@ pub fn app() -> Html {
                     TabId::Stats => html! {
                         <StatsView
                             data={(*data).clone()}
+                            active_week_hours={roadmap_week.as_ref().map(|w| w.hours.for_tier(crate::roadmap_engine::get_active_tier(w, current_week_prog)))}
                             now_ms={*current_ms}
-                            on_open_settings={on_open_settings.clone()}
                         />
                     },
                 }}
@@ -2175,20 +2134,6 @@ pub fn app() -> Html {
                     Callback::from(move |_: ()| s.set(false))
                 }}
                 on_select_range={on_select_hours_range}
-                on_open_settings={on_open_settings.clone()}
-            />
-
-            <DeptTargetModal
-                open={editing_dept_target.is_some()}
-                department_id={*editing_dept_target}
-                targets={data.settings.department_targets}
-                weekly_goal_hours={data.settings.weekly_goal_hours}
-                on_close={{
-                    let s = editing_dept_target.clone();
-                    Callback::from(move |_: ()| s.set(None))
-                }}
-                on_save_target={on_save_dept_target}
-                on_open_settings={on_open_settings.clone()}
             />
 
             <CustomMetricModal
@@ -2218,7 +2163,6 @@ pub fn app() -> Html {
 
             <SettingsModal
                 open={*settings_open}
-                settings={data.settings.clone()}
                 user={(*user).clone()}
                 firebase_configured={firebase_configured}
                 local_draft_count={*local_draft_count}
@@ -2228,7 +2172,6 @@ pub fn app() -> Html {
                     let s = settings_open.clone();
                     Callback::from(move |_: ()| s.set(false))
                 }}
-                on_save_goal_targets={on_save_goal_targets}
                 on_export_backup={on_export_backup}
                 on_import_backup={on_import_backup}
                 on_import_roadmap_pack={on_import_roadmap_pack}

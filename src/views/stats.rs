@@ -10,8 +10,8 @@ use crate::types::StudioDataSnapshot;
 #[derive(Properties, PartialEq)]
 pub struct StatsViewProps {
     pub data: StudioDataSnapshot,
+    pub active_week_hours: Option<f64>,
     pub now_ms: i64,
-    pub on_open_settings: Callback<()>,
 }
 
 #[function_component(StatsView)]
@@ -22,26 +22,11 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
 
     let filtered = filter_shifts_by_range(&data.shifts, *range, now_ms);
     let total_ms = sum_duration_ms(&filtered);
-    let weekly_goal_ms = (data.settings.weekly_goal_hours.max(0.5)) * 3_600_000.0;
     let week_shifts = filter_shifts_by_range(&data.shifts, StatsRange::Week, now_ms);
     let week_ms = sum_duration_ms(&week_shifts);
-    let week_goal_pct = ((week_ms as f64 / weekly_goal_ms) * 100.0)
-        .round()
-        .clamp(0.0, 100.0) as u32;
 
-    let goal_mult = if *range == StatsRange::Last30Days {
-        30.0 / 7.0
-    } else {
-        1.0
-    };
-    let splits = compute_department_splits(&filtered, &data.settings, goal_mult);
+    let splits = compute_department_splits(&filtered, &data.settings, 1.0);
     let outcomes = compute_outcome_summary(&filtered);
-
-    let target_ratios = splits
-        .iter()
-        .map(|s| format_number_compact(s.target_pct))
-        .collect::<Vec<_>>()
-        .join(" / ");
 
     let ranges = [
         StatsRange::Week,
@@ -50,10 +35,10 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
         StatsRange::All,
     ];
 
-    let on_edit_targets = {
-        let cb = props.on_open_settings.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(()))
-    };
+    let week_pct = props.active_week_hours.filter(|&h| h > 0.0).map(|h| {
+        let goal_ms = h * 3_600_000.0;
+        (((week_ms as f64 / goal_ms) * 100.0).round().clamp(0.0, 100.0) as u32, h)
+    });
 
     html! {
         <div class="stats-stack">
@@ -74,10 +59,6 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                         }
                     })}
                 </div>
-
-                <button type="button" class="oled-btn-ghost" onclick={on_edit_targets}>
-                    {"Edit targets"}
-                </button>
             </div>
 
             <div class="stats-top-grid">
@@ -110,29 +91,45 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                 </div>
 
                 <div class="bento-card panel-pad stats-goal-card">
-                    <div class="field-label" style="margin:0;">{"This Week vs Goal"}</div>
+                    <div class="field-label" style="margin:0;">{"This Week"}</div>
                     <div class="hero-number-row" style="margin-top:12px;padding-right:0;">
                         <span class="hero-number metric tabular-nums">{ format_hours_number(week_ms) }</span>
-                        <span class="hero-unit sm tabular-nums">
-                            { format!("/ {} hrs", format_number_compact(data.settings.weekly_goal_hours)) }
-                        </span>
+                        {match week_pct {
+                            Some((_, tier_hrs)) => html! {
+                                <span class="hero-unit sm tabular-nums">
+                                    { format!("/ {} hrs", format_number_compact(tier_hrs)) }
+                                </span>
+                            },
+                            None => html! { <span class="hero-unit sm">{"hrs"}</span> },
+                        }}
                     </div>
-                    <div class="progress-track">
-                        <div class="progress-fill" style={format!("width:{week_goal_pct}%;")} />
-                    </div>
+                    {if let Some((pct, _)) = week_pct {
+                        html! {
+                            <div class="progress-track">
+                                <div class="progress-fill" style={format!("width:{pct}%;")} />
+                            </div>
+                        }
+                    } else {
+                        html! {
+                            <div class="muted tabular-nums" style="margin-top:8px;font-size:12.5px;">
+                                { format!(
+                                    "{} {}",
+                                    week_shifts.len(),
+                                    if week_shifts.len() == 1 { "shift" } else { "shifts" }
+                                ) }
+                            </div>
+                        }
+                    }}
                 </div>
             </div>
 
-            // Department split actual vs target bars
+            // Actual time share across the 4 categories
             <section class="bento-card panel-pad">
-                <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:20px;">
-                    <div>
-                        <h2 class="cal-title">{"Department Split"}</h2>
-                        <p class="muted" style="margin:2px 0 0;font-size:13px;">
-                            {"Actual share vs. target split (white bar = actual, vertical marker = target)"}
-                        </p>
-                    </div>
-                    <span class="dim tabular-nums text-xs">{ target_ratios }</span>
+                <div style="margin-bottom:20px;">
+                    <h2 class="cal-title">{"Category Breakdown"}</h2>
+                    <p class="muted" style="margin:2px 0 0;font-size:13px;">
+                        {"Share of logged studio time across all 4 categories"}
+                    </p>
                 </div>
 
                 {if filtered.is_empty() {
@@ -142,7 +139,7 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                                 {"No shifts in this timeframe"}
                             </p>
                             <p class="dim" style="margin:4px 0 0;font-size:12.5px;">
-                                {"Log your first shift to compare actual time against your department targets."}
+                                {"Log your first shift to see your time distribution."}
                             </p>
                         </div>
                     }
@@ -151,14 +148,7 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                         <div class="form-stack">
                             {for splits.iter().map(|split| {
                                 let actual_r = split.actual_pct.round() as i64;
-                                let delta_r = split.delta_pct.round() as i64;
-                                let delta_str = if delta_r > 0 {
-                                    format!("+{delta_r}%")
-                                } else {
-                                    format!("{delta_r}%")
-                                };
                                 let fill_w = split.actual_pct.clamp(0.0, 100.0);
-                                let marker_l = split.target_pct.clamp(0.0, 100.0);
                                 let shift_word = if split.shift_count == 1 { "shift" } else { "shifts" };
 
                                 html! {
@@ -174,19 +164,11 @@ pub fn stats_view(props: &StatsViewProps) -> Html {
                                             </div>
                                             <div class="tabular-nums" style="flex-shrink:0;">
                                                 <span style="font-size:15px;font-weight:700;">{ format!("{actual_r}%") }</span>
-                                                <span class="muted" style="margin-left:6px;font-size:12.5px;">
-                                                    { format!("/ {}% ({delta_str})", format_number_compact(split.target_pct)) }
-                                                </span>
                                             </div>
                                         </div>
 
                                         <div class="split-bar-track">
                                             <div class="split-bar-fill" style={format!("width:{fill_w:.2}%;")} />
-                                            <div
-                                                class="split-bar-marker"
-                                                style={format!("left:calc({marker_l:.2}% - 1px);")}
-                                                aria-hidden="true"
-                                            />
                                         </div>
                                     </div>
                                 }

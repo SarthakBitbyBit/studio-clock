@@ -25,8 +25,6 @@ pub struct DashboardViewProps {
     pub on_toggle_roadmap_task: Callback<(String, String, Option<bool>)>,
     pub on_skip_roadmap_task: Callback<(String, String)>,
     pub on_select_week_tier: Callback<(String, CapacityTier)>,
-    pub on_collapse_week_fallback: Callback<String>,
-    pub on_edit_dept_target: Callback<DepartmentId>,
     pub on_edit_hours_card: Callback<()>,
     pub on_edit_funds: Callback<()>,
     pub on_open_settings: Callback<()>,
@@ -57,23 +55,28 @@ fn format_funds_ring_label(amount: f64) -> String {
 
 fn render_dept_card(
     split: &DepartmentSplit,
-    order_class: &'static str,
+    week_ms: i64,
+    pos_class: &'static str,
     on_start: &Callback<DepartmentId>,
-    on_edit_target: &Callback<DepartmentId>,
 ) -> Html {
     let dept = split.department_id;
     let start_cb = {
         let on_start = on_start.clone();
         Callback::from(move |_: MouseEvent| on_start.emit(dept))
     };
-    let edit_cb = {
-        let on_edit_target = on_edit_target.clone();
-        Callback::from(move |_: MouseEvent| on_edit_target.emit(dept))
+    let progress = if week_ms > 0 {
+        (split.total_ms as f64 / week_ms as f64).clamp(0.0, 1.0)
+    } else {
+        0.0
     };
-    let target_text = format!("Target {}%", format_number_compact(split.target_pct));
+    let sub_text = if split.shift_count > 0 {
+        format!("{} hrs this week", format_hours_number(split.total_ms))
+    } else {
+        "Tap to start".to_string()
+    };
 
     html! {
-        <div key={dept.as_str()} class={classes!("bento-card-interactive", "sq-card", order_class)}>
+        <div key={dept.as_str()} class={classes!("bento-card-interactive", "sq-card", pos_class)}>
             <button
                 type="button"
                 class="sq-card-btn"
@@ -81,7 +84,7 @@ fn render_dept_card(
                 onclick={start_cb}
             >
                 <Ring
-                    progress={split.progress_ratio}
+                    progress={progress}
                     value={AttrValue::from(split.shift_count.to_string())}
                     size={64}
                     stroke_width={4.2}
@@ -89,18 +92,8 @@ fn render_dept_card(
 
                 <div class="card-meta">
                     <div class="card-title">{ dept.name() }</div>
-                    <div class="card-subtitle tabular-nums">{ target_text }</div>
+                    <div class="card-subtitle tabular-nums">{ sub_text }</div>
                 </div>
-            </button>
-
-            <button
-                type="button"
-                class="card-sliders-btn"
-                aria-label={format!("Edit {} target", dept.name())}
-                title={format!("Edit {} target", dept.name())}
-                onclick={edit_cb}
-            >
-                { icons::sliders_horizontal(17, 1.85) }
             </button>
         </div>
     }
@@ -117,7 +110,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
         .and_then(|pack| get_current_roadmap_week(&pack.weeks, now_ms));
 
     let week_shifts = filter_shifts_by_range(&data.shifts, StatsRange::Week, now_ms);
-    let last_7_shifts = filter_shifts_by_range(&data.shifts, StatsRange::Last7Days, now_ms);
     let hours_range = data.settings.hours_card_range;
     let hours_shifts = filter_shifts_by_range(
         &data.shifts,
@@ -127,78 +119,70 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
 
     let hours_ms = sum_duration_ms(&hours_shifts);
     let week_ms = sum_duration_ms(&week_shifts);
-    let last_7_ms = sum_duration_ms(&last_7_shifts);
 
-    let (mission_html, effective_goal_hours, goal_title, week_task_counts) =
-        match roadmap_resolution {
-            Some(res) => {
-                let wk_prog = data.roadmap_progress.get(&res.week.week_key).cloned();
-                let queue = get_todays_task_queue(&res.week, wk_prog.as_ref(), now_ms);
-                let eff_goal = if queue.target_hours > 0.0 {
-                    queue.target_hours
-                } else {
-                    data.settings.weekly_goal_hours
-                };
-                let title = format!("Weekly goal ({})", queue.tier.as_str());
-                let counts = Some((queue.completed_tasks.len(), queue.total_tier_tasks));
+    let (mission_html, goal_title, week_task_counts) = match roadmap_resolution {
+        Some(res) => {
+            let wk_prog = data.roadmap_progress.get(&res.week.week_key).cloned();
+            let queue = get_todays_task_queue(&res.week, wk_prog.as_ref(), now_ms);
+            let title = format!("Weekly goal ({})", queue.tier.as_str());
+            let counts = Some((queue.completed_tasks.len(), queue.total_tier_tasks));
 
-                let card = html! {
-                    <TodaysMissionCard
-                        week={res.week}
-                        status={res.status}
-                        progress={wk_prog}
-                        queue={queue}
-                        has_active_shift={data.active_shift.is_some()}
-                        on_start_task_shift={props.on_start_task_shift.clone()}
-                        on_toggle_task={props.on_toggle_roadmap_task.clone()}
-                        on_skip_task={props.on_skip_roadmap_task.clone()}
-                        on_select_tier={props.on_select_week_tier.clone()}
-                        on_collapse_fallback={props.on_collapse_week_fallback.clone()}
-                        on_open_review={props.on_open_review.clone()}
-                        on_open_roadmap={props.on_open_roadmap.clone()}
-                    />
-                };
-                (card, eff_goal, title, counts)
-            }
-            None => {
-                let on_import = {
-                    let cb = props.on_open_settings.clone();
-                    Callback::from(move |_: MouseEvent| cb.emit(()))
-                };
-                let card = html! {
-                    <section class="bento-card mission-card" aria-label="Private roadmap status">
-                        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-                            <div style="min-width:0;flex:1;">
-                                <div class="field-label" style="margin:0;display:inline-flex;align-items:center;gap:6px;color:#d1d1d6;">
-                                    { icons::lock_icon(13) }
-                                    {"Private Roadmap Not Loaded"}
-                                </div>
-                                <p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.45;">
-                                    {"Personal tasks are linked exclusively to your Google account. Sign in or import your private roadmap JSON in Settings to unlock Today's Mission, 104-Week Plan, and Career Hub seeds."}
-                                </p>
+            let card = html! {
+                <TodaysMissionCard
+                    week={res.week}
+                    status={res.status}
+                    progress={wk_prog}
+                    queue={queue}
+                    has_active_shift={data.active_shift.is_some()}
+                    on_start_task_shift={props.on_start_task_shift.clone()}
+                    on_toggle_task={props.on_toggle_roadmap_task.clone()}
+                    on_skip_task={props.on_skip_roadmap_task.clone()}
+                    on_select_tier={props.on_select_week_tier.clone()}
+                    on_open_review={props.on_open_review.clone()}
+                    on_open_roadmap={props.on_open_roadmap.clone()}
+                />
+            };
+            (card, title, counts)
+        }
+        None => {
+            let on_import = {
+                let cb = props.on_open_settings.clone();
+                Callback::from(move |_: MouseEvent| cb.emit(()))
+            };
+            let card = html! {
+                <section class="bento-card mission-card" aria-label="Private roadmap status">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+                        <div style="min-width:0;flex:1;">
+                            <div class="field-label" style="margin:0;display:inline-flex;align-items:center;gap:6px;color:#d1d1d6;">
+                                { icons::lock_icon(13) }
+                                {"Private Roadmap Not Loaded"}
                             </div>
-                            <button type="button" class="oled-btn-primary compact" onclick={on_import}>
-                                { icons::upload(14) }
-                                {"Import Roadmap JSON"}
-                            </button>
+                            <p class="muted" style="margin:6px 0 0;font-size:13px;line-height:1.45;">
+                                {"Personal tasks are linked exclusively to your Google account. Sign in or import your private roadmap JSON in Settings to unlock Today's Mission, 104-Week Plan, and Career Hub seeds."}
+                            </p>
                         </div>
-                    </section>
-                };
-                (card, data.settings.weekly_goal_hours, "Weekly goal".to_string(), None)
-            }
-        };
+                        <button type="button" class="oled-btn-primary compact" onclick={on_import}>
+                            { icons::upload(14) }
+                            {"Import Roadmap JSON"}
+                        </button>
+                    </div>
+                </section>
+            };
+            (card, "Weekly goal".to_string(), None)
+        }
+    };
 
-    let weekly_goal_ms = (effective_goal_hours.max(0.5)) * 3_600_000.0;
-    let weekly_goal_pct = ((week_ms as f64 / weekly_goal_ms) * 100.0)
-        .round()
-        .clamp(0.0, 100.0) as u32;
+    let weekly_goal_pct: u32 = match week_task_counts {
+        Some((done, total)) if total > 0 => {
+            ((done as f64 / total as f64) * 100.0).round().clamp(0.0, 100.0) as u32
+        }
+        _ => 0,
+    };
     let latest_shift_at = get_latest_shift_timestamp(&data.shifts);
     let daily_map = build_daily_shift_map(&data.shifts);
 
     let week_splits = compute_department_splits(&week_shifts, &data.settings, 1.0);
-    let writers_split = &week_splits[0];
-    let other_splits = &week_splits[1..];
-    let order_classes = ["order-5", "order-6", "order-7"];
+    let dept_pos_classes = ["dept-pos-1", "dept-pos-2", "dept-pos-3", "dept-pos-4"];
 
     let total_secured_inr = summarize_total_income(&data.finance_entries);
     let funds_goal = props.funds_goal_inr.max(100.0);
@@ -218,10 +202,6 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
         let cb = props.on_edit_funds.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
     };
-    let on_goal_settings = {
-        let cb = props.on_open_settings.clone();
-        Callback::from(move |_: MouseEvent| cb.emit(()))
-    };
     let on_add_metric = {
         let cb = props.on_add_custom_metric.clone();
         Callback::from(move |_: MouseEvent| cb.emit(()))
@@ -234,16 +214,16 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
     );
 
     let goal_sub = match week_task_counts {
-        Some((done, total)) => format!(
-            "{done}/{total} tasks done · {weekly_goal_pct}% of {} hrs (7d: {}h)",
-            format_number_compact(effective_goal_hours),
-            format_hours_number(last_7_ms)
-        ),
-        None => format!(
-            "This week · {weekly_goal_pct}% of {} hrs (7d: {}h)",
-            format_number_compact(effective_goal_hours),
-            format_hours_number(last_7_ms)
-        ),
+        Some((done, total)) if total > 0 => {
+            format!("{done} of {total} tasks completed ({weekly_goal_pct}%)")
+        }
+        Some(_) => "No tasks scheduled in this tier".to_string(),
+        None => "Import private roadmap JSON to track weekly tasks".to_string(),
+    };
+
+    let (goal_tasks_value, goal_tasks_unit) = match week_task_counts {
+        Some((done, total)) => (format!("{done}/{total}"), "tasks"),
+        None => ("0/0".to_string(), "tasks"),
     };
 
     html! {
@@ -251,41 +231,8 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
             { mission_html }
 
             <div class="dashboard-grid">
-                // Row 1, Card 1: Writers' Room
-                { render_dept_card(writers_split, "order-1", &props.on_start_dept_shift, &props.on_edit_dept_target) }
-
-                // Row 1, Card 2: Hours logged
-                <div class="bento-card-interactive sq-card order-2">
-                    <button
-                        type="button"
-                        class="sq-card-btn"
-                        aria-label="Change hours logged timeframe"
-                        onclick={on_hours_click}
-                    >
-                        <div class="hero-number-row">
-                            <span class="hero-number tabular-nums">{ format_hours_number(hours_ms) }</span>
-                            <span class="hero-unit">{"hrs"}</span>
-                        </div>
-
-                        <div class="card-meta">
-                            <div class="card-title">{ hours_range.label() }</div>
-                            <div class="card-subtitle">{ format_relative_time(latest_shift_at, now_ms) }</div>
-                        </div>
-                    </button>
-
-                    <button
-                        type="button"
-                        class="card-sliders-btn"
-                        aria-label="Configure hours logged card"
-                        title="Configure hours logged"
-                        onclick={on_hours_sliders}
-                    >
-                        { icons::sliders_horizontal(17, 1.85) }
-                    </button>
-                </div>
-
-                // Row 2: 3-Month Consistency Heatmap Card (active days in current month)
-                <section class="bento-card hero-card order-3 span-2" aria-label="Activity heatmap">
+                // Calendar Consistency Heatmap on its own full-width line
+                <section class="bento-card hero-card calendar-row" aria-label="Activity heatmap">
                     <Heatmap
                         daily_map={daily_map}
                         now_ms={now_ms}
@@ -293,8 +240,8 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                     />
                 </section>
 
-                // Row 3: Weekly Goal card (hours + weekly tasks counter)
-                <div class="order-4 weekly-goal-wrap">
+                // Weekly Goal card (tasks completed this week — no hours logged readout)
+                <div class="weekly-goal-wrap">
                     <div class="goal-card">
                         <div class={fill_class} style={fill_style} aria-hidden="true" />
                         <div class="goal-card-inner">
@@ -304,44 +251,17 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                             </div>
 
                             <div class="goal-right">
-                                {if let Some((done, total)) = week_task_counts {
-                                    html! {
-                                        <div class="goal-readout" style="padding-right:10px;border-right:1px solid rgba(255,255,255,0.08);">
-                                            <span class="goal-number tabular-nums">{ format!("{done}/{total}") }</span>
-                                            <span class="hero-unit sm">{"tasks"}</span>
-                                        </div>
-                                    }
-                                } else {
-                                    html! {}
-                                }}
-
                                 <div class="goal-readout">
-                                    <span class="goal-number tabular-nums">{ format_hours_number(week_ms) }</span>
-                                    <span class="hero-unit sm">{"hrs"}</span>
+                                    <span class="goal-number tabular-nums">{ goal_tasks_value }</span>
+                                    <span class="hero-unit sm">{ goal_tasks_unit }</span>
                                 </div>
-
-                                <button
-                                    type="button"
-                                    class="icon-ghost-btn"
-                                    aria-label="Edit weekly hour goal"
-                                    title="Edit weekly hour goal"
-                                    onclick={on_goal_settings}
-                                >
-                                    { icons::sliders_horizontal(17, 1.85) }
-                                </button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                // Row 4: Remaining 3 Department Ring Cards
-                {for other_splits.iter().enumerate().map(|(idx, split)| {
-                    let order = order_classes.get(idx).copied().unwrap_or("order-7");
-                    render_dept_card(split, order, &props.on_start_dept_shift, &props.on_edit_dept_target)
-                })}
-
                 // Right-side Circular Counter: Funds Secured
-                <div class="bento-card-interactive sq-card order-8">
+                <div class="bento-card-interactive sq-card funds-card-pos">
                     <button
                         type="button"
                         class="sq-card-btn"
@@ -369,6 +289,42 @@ pub fn dashboard_view(props: &DashboardViewProps) -> Html {
                         aria-label="Log funds or edit goal"
                         title="Log funds or edit goal"
                         onclick={on_funds_sliders}
+                    >
+                        { icons::sliders_horizontal(17, 1.85) }
+                    </button>
+                </div>
+
+                // All 4 Category / Department Cards together
+                {for week_splits.iter().enumerate().map(|(idx, split)| {
+                    let pos = dept_pos_classes.get(idx).copied().unwrap_or("dept-pos-4");
+                    render_dept_card(split, week_ms, pos, &props.on_start_dept_shift)
+                })}
+
+                // Hours logged timeframe card
+                <div class="bento-card-interactive sq-card hours-card-pos">
+                    <button
+                        type="button"
+                        class="sq-card-btn"
+                        aria-label="Change hours logged timeframe"
+                        onclick={on_hours_click}
+                    >
+                        <div class="hero-number-row">
+                            <span class="hero-number tabular-nums">{ format_hours_number(hours_ms) }</span>
+                            <span class="hero-unit">{"hrs"}</span>
+                        </div>
+
+                        <div class="card-meta">
+                            <div class="card-title">{ hours_range.label() }</div>
+                            <div class="card-subtitle">{ format_relative_time(latest_shift_at, now_ms) }</div>
+                        </div>
+                    </button>
+
+                    <button
+                        type="button"
+                        class="card-sliders-btn"
+                        aria-label="Configure hours logged card"
+                        title="Configure hours logged"
+                        onclick={on_hours_sliders}
                     >
                         { icons::sliders_horizontal(17, 1.85) }
                     </button>

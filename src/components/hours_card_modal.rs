@@ -10,7 +10,6 @@ pub struct HoursCardModalProps {
     pub range: HoursCardRange,
     pub on_close: Callback<()>,
     pub on_select_range: Callback<HoursCardRange>,
-    pub on_open_settings: Callback<()>,
 }
 
 #[function_component(HoursCardModal)]
@@ -20,15 +19,6 @@ pub fn hours_card_modal(props: &HoursCardModalProps) -> Html {
         (HoursCardRange::Last7Days, "Last 7 days", "Rolling 7-day window"),
         (HoursCardRange::All, "All time", "Cumulative logged studio hours"),
     ];
-
-    let on_full = {
-        let on_close = props.on_close.clone();
-        let on_open_settings = props.on_open_settings.clone();
-        Callback::from(move |_: MouseEvent| {
-            on_close.emit(());
-            on_open_settings.emit(());
-        })
-    };
 
     let on_done = {
         let on_close = props.on_close.clone();
@@ -67,10 +57,7 @@ pub fn hours_card_modal(props: &HoursCardModalProps) -> Html {
                 })}
             </div>
 
-            <div class="modal-footer-border" style="margin-top:20px;">
-                <button type="button" class="oled-btn-ghost" onclick={on_full}>
-                    {"Edit weekly goal…"}
-                </button>
+            <div class="modal-footer-border" style="margin-top:20px;justify-content:flex-end;">
                 <button type="button" class="oled-btn-secondary compact" onclick={on_done}>
                     {"Done"}
                 </button>
