@@ -1,3 +1,4 @@
+use web_sys::HtmlSelectElement;
 use yew::prelude::*;
 
 use crate::icons;
@@ -25,7 +26,6 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
     let week = &props.week;
     let queue = &props.queue;
     let primary = queue.primary_task.as_ref();
-    let tiers = [CapacityTier::Low, CapacityTier::Standard, CapacityTier::Stretch];
 
     let week_badge = if week.week_number == 0 {
         "Preflight".to_string()
@@ -91,22 +91,35 @@ pub fn todays_mission_card(props: &TodaysMissionCardProps) -> Html {
                     }}
                 </div>
 
-                <div class="tier-group" role="group" aria-label="Weekly capacity tier">
-                    {for tiers.iter().map(|&tier| {
-                        let active = queue.tier == tier;
-                        let wk = week.week_key.clone();
-                        let cb = props.on_select_tier.clone();
-                        let onclick = Callback::from(move |_: MouseEvent| cb.emit((wk.clone(), tier)));
-                        html! {
-                            <button
-                                type="button"
-                                class={classes!("tier-pill", active.then_some("active"))}
-                                {onclick}
-                            >
-                                { format!("{} ({}h)", tier.short_label(), week.hours.for_tier(tier)) }
-                            </button>
-                        }
-                    })}
+                <div class="btn-group">
+                    <label for="mission-tier-select" class="muted" style="font-size:11.5px;">
+                        {"Tier:"}
+                    </label>
+                    <select
+                        id="mission-tier-select"
+                        class="inline-select"
+                        aria-label="Weekly capacity tier"
+                        value={queue.tier.as_str()}
+                        onchange={{
+                            let wk = week.week_key.clone();
+                            let cb = props.on_select_tier.clone();
+                            Callback::from(move |e: Event| {
+                                let el: HtmlSelectElement = e.target_unchecked_into();
+                                if let Some(tier) = CapacityTier::from_str(&el.value()) {
+                                    cb.emit((wk.clone(), tier));
+                                }
+                            })
+                        }}
+                    >
+                        {for CapacityTier::ALL.iter().map(|&tier| {
+                            let sel = queue.tier == tier;
+                            html! {
+                                <option value={tier.as_str()} selected={sel}>
+                                    { format!("{} ({}h)", tier.label(), week.hours.for_tier(tier)) }
+                                </option>
+                            }
+                        })}
+                    </select>
                 </div>
             </div>
 

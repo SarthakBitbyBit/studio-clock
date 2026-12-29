@@ -105,6 +105,20 @@ pub fn is_task_in_tier(task: &RoadmapTask, tier: CapacityTier) -> bool {
     }
 }
 
+pub fn get_tasks_for_tier(week: &RoadmapWeek, tier: CapacityTier) -> Vec<&RoadmapTask> {
+    let mut tasks: Vec<&RoadmapTask> = week
+        .tasks
+        .iter()
+        .filter(|t| is_task_in_tier(t, tier))
+        .collect();
+    if tasks.is_empty() {
+        if let Some(first) = week.tasks.first() {
+            tasks.push(first);
+        }
+    }
+    tasks
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TaskBucket {
     Backlog,
@@ -149,16 +163,7 @@ pub fn get_todays_task_queue(
         .map(|p| p.skipped_task_ids.iter().map(|s| s.as_str()).collect())
         .unwrap_or_default();
 
-    let mut tier_tasks: Vec<&RoadmapTask> = week
-        .tasks
-        .iter()
-        .filter(|t| is_task_in_tier(t, tier))
-        .collect();
-    if tier_tasks.is_empty() {
-        if let Some(first) = week.tasks.first() {
-            tier_tasks.push(first);
-        }
-    }
+    let tier_tasks = get_tasks_for_tier(week, tier);
 
     let mut completed_tasks = Vec::new();
     let mut skipped_tasks = Vec::new();

@@ -4,7 +4,7 @@ use yew::prelude::*;
 
 use crate::icons;
 use crate::roadmap_engine::{
-    get_active_tier, get_current_roadmap_week, get_effective_load, WEEKDAY_NAMES,
+    get_active_tier, get_current_roadmap_week, get_effective_load, get_tasks_for_tier, WEEKDAY_NAMES,
 };
 use crate::types::{
     CapacityTier, DepartmentId, ReviewTriggerKind, RoadmapGate, RoadmapPack, RoadmapWeek,
@@ -100,11 +100,11 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
     let prog = ctx.progress;
     let eff_load = get_effective_load(week, prog);
     let active_tier = get_active_tier(week, prog);
+    let tier_tasks = get_tasks_for_tier(week, active_tier);
     let done_set: BTreeSet<&str> = prog
         .map(|p| p.completed_task_ids.iter().map(|s| s.as_str()).collect())
         .unwrap_or_default();
-    let done_count = week
-        .tasks
+    let done_count = tier_tasks
         .iter()
         .filter(|t| done_set.contains(t.id.as_str()))
         .count();
@@ -193,13 +193,24 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
 
                 <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
                     <span class="tabular-nums" style="font-size:12px;color:#aeaeb2;">
-                        { format!("{done_count}/{}", week.tasks.len()) }
+                        { format!("{done_count}/{}", tier_tasks.len()) }
                     </span>
                     {if ctx.is_expanded { icons::chevron_up(16) } else { icons::chevron_down(16) }}
                 </div>
             </button>
 
             {if ctx.is_expanded {
+                let tier_sel_id = format!("tier-{}", week.week_key);
+                let on_tier_change = {
+                    let cb = ctx.on_select_tier.clone();
+                    let wk = week.week_key.clone();
+                    Callback::from(move |e: Event| {
+                        let el: HtmlSelectElement = e.target_unchecked_into();
+                        if let Some(t) = CapacityTier::from_str(&el.value()) {
+                            cb.emit((wk.clone(), t));
+                        }
+                    })
+                };
                 let load_sel_id = format!("load-{}", week.week_key);
                 let current_override = prog
                     .and_then(|p| p.load_override)
@@ -219,23 +230,24 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                     <div class="week-card-body">
                         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
                             <div class="btn-group">
-                                <span class="muted" style="font-size:11.5px;">{"Tier:"}</span>
-                                {for [CapacityTier::Low, CapacityTier::Standard, CapacityTier::Stretch].iter().map(|&tier| {
-                                    let active = active_tier == tier;
-                                    let cb = ctx.on_select_tier.clone();
-                                    let wk = week.week_key.clone();
-                                    let onclick = Callback::from(move |_: MouseEvent| cb.emit((wk.clone(), tier)));
-                                    html! {
-                                        <button
-                                            type="button"
-                                            class={classes!("pill-filter-btn", active.then_some("active"))}
-                                            style="font-size:11px;padding:4px 10px;"
-                                            {onclick}
-                                        >
-                                            { format!("{} ({}h)", tier.as_str(), week.hours.for_tier(tier)) }
-                                        </button>
-                                    }
-                                })}
+                                <label for={tier_sel_id.clone()} class="muted" style="font-size:11.5px;">
+                                    {"Tier:"}
+                                </label>
+                                <select
+                                    id={tier_sel_id}
+                                    class="inline-select"
+                                    value={active_tier.as_str()}
+                                    onchange={on_tier_change}
+                                >
+                                    {for CapacityTier::ALL.iter().map(|&tier| {
+                                        let sel = active_tier == tier;
+                                        html! {
+                                            <option value={tier.as_str()} selected={sel}>
+                                                { format!("{} ({}h)", tier.label(), week.hours.for_tier(tier)) }
+                                            </option>
+                                        }
+                                    })}
+                                </select>
                             </div>
 
                             <div class="btn-group">
@@ -279,7 +291,7 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                         }}
 
                         <div class="form-stack" style="gap:8px;">
-                            {for week.tasks.iter().map(|task| {
+                            {for tier_tasks.into_iter().map(|task| {
                                 let checked = done_set.contains(task.id.as_str());
                                 let on_toggle = {
                                     let cb = ctx.on_toggle_task.clone();
@@ -307,6 +319,7 @@ fn render_week_card(ctx: WeekCardContext<'_>) -> Html {
                                             </button>
                                             <div style="min-width:0;">
                                                 <div class="muted" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;align-items:center;">
+                                                    <span class="tag-badge">{ format!("P{}", task.priority) }</span>
                                                     <span style="color:#d1d1d6;font-weight:600;">{ task.department_id.name() }</span>
                                                     <span class="dim">{"·"}</span>
                                                     <span>{ WEEKDAY_NAMES.get(task.day_offset as usize).copied().unwrap_or("Week") }</span>
@@ -626,10 +639,13 @@ pub fn roadmap_view(props: &RoadmapViewProps) -> Html {
                             let mut q_done = 0usize;
                             let mut q_total = 0usize;
                             for w in &q_weeks {
-                                q_total += w.tasks.len();
-                                if let Some(p) = props.roadmap_progress.get(&w.week_key) {
-                                    let done_set: BTreeSet<&str> = p.completed_task_ids.iter().map(|s| s.as_str()).collect();
-                                    q_done += w.tasks.iter().filter(|t| done_set.contains(t.id.as_str())).count();
+                                let p = props.roadmap_progress.get(&w.week_key);
+                                let q_tier = get_active_tier(w, p);
+                                let w_tier_tasks = get_tasks_for_tier(w, q_tier);
+                                q_total += w_tier_tasks.len();
+                                if let Some(prog) = p {
+                                    let done_set: BTreeSet<&str> = prog.completed_task_ids.iter().map(|s| s.as_str()).collect();
+                                    q_done += w_tier_tasks.iter().filter(|t| done_set.contains(t.id.as_str())).count();
                                 }
                             }
 

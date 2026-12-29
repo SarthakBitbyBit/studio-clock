@@ -192,6 +192,21 @@ impl Default for CapacityTier {
 }
 
 impl CapacityTier {
+    pub const ALL: [CapacityTier; 3] = [
+        CapacityTier::Low,
+        CapacityTier::Standard,
+        CapacityTier::Stretch,
+    ];
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "low" => Some(CapacityTier::Low),
+            "standard" => Some(CapacityTier::Standard),
+            "stretch" => Some(CapacityTier::Stretch),
+            _ => None,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             CapacityTier::Low => "low",
@@ -200,6 +215,15 @@ impl CapacityTier {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        match self {
+            CapacityTier::Low => "Low",
+            CapacityTier::Standard => "Standard",
+            CapacityTier::Stretch => "Stretch",
+        }
+    }
+
+    #[allow(dead_code)]
     pub fn short_label(self) -> &'static str {
         match self {
             CapacityTier::Low => "Low",
